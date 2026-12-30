@@ -1,0 +1,114 @@
+# Operator-owned inputs. scripts/render_config.py generates the Praxis and
+# Policy YAMLs in config/generated/; no user or provider secrets belong here.
+gateway:
+  listen: 0.0.0.0:8080
+  metrics: 0.0.0.0:9901
+
+providers:
+  chat:
+    endpoint: provider-openai:18081
+    allow_plaintext: true  # Local HTTP fixture only.
+    trusted_private_endpoints: [provider-openai]
+    path: /v1/chat/completions
+    credential_env: OPENAI_UPSTREAM_KEY
+    credential_header: Authorization
+    credential_prefix: "Bearer "
+  messages:
+    endpoint: provider-anthropic:18083
+    allow_plaintext: true  # Local HTTP fixture only.
+    trusted_private_endpoints: [provider-anthropic]
+    path: /v1/messages
+    credential_env: ANTHROPIC_UPSTREAM_KEY
+    credential_header: x-api-key
+    credential_prefix: ""
+
+models:
+  chat-small:
+    provider: chat
+    path: /v1/chat/completions
+    upstream_model: fixture-chat-small
+  chat-premium:
+    provider: chat
+    path: /v1/chat/completions
+    upstream_model: fixture-chat-premium
+  messages-small:
+    provider: messages
+    path: /v1/messages
+    upstream_model: fixture-messages-small
+  messages-premium:
+    provider: messages
+    path: /v1/messages
+    upstream_model: fixture-messages-premium
+
+users:
+  alice:
+    models: [chat-small]
+    token_budget: 100
+  bob:
+    models: [chat-small, chat-premium, messages-small, messages-premium]
+    token_budget: 500
+  charlie:
+    models: [chat-small, messages-small]
+    token_budget: 36
+  dana:
+    models: [chat-small]
+    token_budget: 24
+  usage_json:
+    models: [chat-small]
+    token_budget: 24
+  usage_sse:
+    models: [chat-small]
+    token_budget: 24
+  usage_missing:
+    models: [chat-small]
+    token_budget: 40
+  usage_zero:
+    models: [chat-small]
+    token_budget: 40
+  quota_race:
+    models: [chat-small]
+    token_budget: 10
+  partial_stream:
+    models: [messages-small]
+    token_budget: 10
+  sdk_stream:
+    models: [chat-small]
+    token_budget: 100
+  partial_json_input:
+    models: [chat-small]
+    token_budget: 24
+  partial_json_output:
+    models: [chat-small]
+    token_budget: 24
+  usage_input_only_sse:
+    models: [chat-small]
+    token_budget: 24
+  usage_output_only_sse:
+    models: [chat-small]
+    token_budget: 24
+  usage_overflow_json:
+    models: [chat-small]
+    token_budget: 24
+  usage_overflow_sse:
+    models: [chat-small]
+    token_budget: 24
+  usage_missing_sse:
+    models: [chat-small]
+    token_budget: 40
+  usage_zero_sse:
+    models: [chat-small]
+    token_budget: 40
+  partial_sse_compare:
+    models: [messages-small]
+    token_budget: 24
+  transport_unknown:
+    models: [chat-small]
+    token_budget: 10
+  disabled:
+    models: []
+    token_budget: 40
+
+metering:
+  namespace: luna-single-host-poc
+  window_seconds: 3600
+  missing_usage_charge: 10

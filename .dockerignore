@@ -1,0 +1,14 @@
+.git
+.gitignore
+.dockerignore
+src/
+worktrees/
+evidence/
+private/
+target/
+build/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.log

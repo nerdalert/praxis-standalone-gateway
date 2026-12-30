@@ -1,0 +1,12 @@
+tree d3185075bc88b22c8e99e96fa121ba404b1c5a53
+parent ed9053268a678074bb5eb35689a2059516da347c
+author Brent Salisbury <bsalisbu@redhat.com> 1798364105 +0000
+committer Brent Salisbury <bsalisbu@redhat.com> 1798434986 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgPhRmr/GP7yBxpoSoi0Bsn3glJW
+ qXxMlPCj0TQtFL8cgAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+ AAAAQPu0b42uJbQwBbdhpwJHtiF/fqiCaFJWi5EDOmkLwO5qDt5w00zcgnsdchhQSHmc+K
+ CEWdub24mn1V0D8dTPpQc=
+ -----END SSH SIGNATURE-----
+
+feat(policy): accept trusted stream usage

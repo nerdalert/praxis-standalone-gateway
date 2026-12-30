@@ -1,0 +1,298 @@
+diff --git a/docs/filters/observability/token_count.md b/docs/filters/observability/token_count.md
+index 2d689ce34857662daac9898b5a18a8fed49da00a..b5b018a5187ead50d5b6983bf9d6fb3defc65436 100644
+--- a/docs/filters/observability/token_count.md
++++ b/docs/filters/observability/token_count.md
+@@ -9,6 +9,8 @@ Extracts token usage from AI inference responses and writes unified counts to [`
+ 
+ Supports both streaming (SSE) and non-streaming (JSON) responses across five providers (OpenAI, Anthropic, Google, Bedrock Converse, Azure), plus a header-only extraction path for Bedrock `InvokeModel`.
+ 
++When the `policy-token-accounting` feature is enabled with Policy's `ratelimit.llm_output` hook, declare Policy before the matching `token_count` filter. Response callbacks run in reverse chain order, so token counting must opt in to streamed reporting at the response head and publish trusted usage before Policy handles the clean-EOF report.
++
+ ## Configuration
+ 
+ | Field | Type | Required | Description |
+diff --git a/filters/Cargo.toml b/filters/Cargo.toml
+index 84b6c6d08167e1340b53a2eaca821647ae8820b1..120725e2ed3423ab47750c6727b7ee9ac48d20f4 100644
+--- a/filters/Cargo.toml
++++ b/filters/Cargo.toml
+@@ -40,6 +40,10 @@ policy-engine = [
+     "dep:ppe",
+     "ppe/metadata-http",
+ ]
++# Opt-in adapter from AI's trusted token_count snapshot to Praxis Policy's
++# built-in Limitador token hooks. The Core host change keeps SSE progressive
++# and reports only clean-EOF usage supplied by this filter.
++policy-token-accounting = ["experimental", "policy-engine", "praxis-filter/policy-experimental-ratelimit"]
+ # aws_sigv4_sign: AWS Signature V4 request signing. The signature is computed
+ # over the system OpenSSL (praxis-ai-apis' hash seam); aws-sigv4 itself is a
+ # dev-dependency, the oracle the signer is tested against.
+diff --git a/filters/src/token_quota.rs b/filters/src/token_quota.rs
+index e70f8ae70450a856302f2b99b6da6b722bdd4e1c..70f099db429ee698ff4bd2b961bf0e9bfda88b2a 100644
+--- a/filters/src/token_quota.rs
++++ b/filters/src/token_quota.rs
+@@ -354,10 +354,9 @@ pub(crate) fn publish_policy_context(ctx: &mut HttpFilterContext<'_>) {
+         context: RouteContext::from_context(ctx),
+     };
+     if let Ok(value) = serde_json::to_value(input) {
+-        ctx.extensions.insert(PolicyResponseContext::new(HashMap::from([(
+-            CUSTOM_KEY.to_owned(),
+-            value,
+-        )])));
++        ctx.extensions
++            .get_or_insert_with(PolicyResponseContext::default)
++            .extend([(CUSTOM_KEY.to_owned(), value)]);
+     }
+ }
+ 
+diff --git a/filters/src/token_usage/count.rs b/filters/src/token_usage/count.rs
+index 5256f841ef25f3eef924d0bbea81f5a00d26dfe0..43d4f730ea8fb60493cd52a3358b907d2d41db0c 100644
+--- a/filters/src/token_usage/count.rs
++++ b/filters/src/token_usage/count.rs
+@@ -27,7 +27,11 @@ mod tests;
+ 
+ use async_trait::async_trait;
+ use bytes::Bytes;
++#[cfg(feature = "policy-token-accounting")]
++use ppe::praxis_policy_core::extensions::{CompletionExtension, TokenUsage as PolicyTokenUsage};
+ use praxis_ai_apis::json_body::MAX_JSON_BODY_BYTES;
++#[cfg(feature = "policy-token-accounting")]
++use praxis_filter::PolicyResponseContext;
+ use praxis_filter::{
+     BodyAccess, BodyMode, FilterAction, FilterError, HttpFilter, HttpFilterContext,
+     builtins::http::payload_processing::config_validation::validate_max_body_bytes, parse_filter_config,
+@@ -224,6 +228,12 @@ fn take_json_capture(ctx: &mut HttpFilterContext<'_>) -> Vec<u8> {
+ /// five providers (OpenAI, Anthropic, Google, Bedrock Converse, Azure), plus
+ /// a header-only extraction path for Bedrock `InvokeModel`.
+ ///
++/// When the `policy-token-accounting` feature is enabled with Policy's
++/// `ratelimit.llm_output` hook, declare Policy before the matching
++/// `token_count` filter. Response callbacks run in reverse chain order, so
++/// token counting must opt in to streamed reporting at the response head and
++/// publish trusted usage before Policy handles the clean-EOF report.
++///
+ /// # YAML
+ ///
+ /// ```yaml
+@@ -331,6 +341,10 @@ impl HttpFilter for TokenCountFilter {
+         };
+ 
+         if is_event_stream_content_type(ct) {
++            #[cfg(feature = "policy-token-accounting")]
++            ctx.extensions
++                .get_or_insert_with(PolicyResponseContext::default)
++                .enable_stream_usage_reporting();
+             ctx.insert_filter_state(CaptureState::Sse {
+                 scanner: sse::SseScanState::default(),
+                 counts: StreamCounts::default(),
+@@ -372,6 +386,34 @@ impl HttpFilter for TokenCountFilter {
+     }
+ }
+ 
++/// Pass a complete, representable token_count result to Policy at clean EOF.
++/// Missing, overflowed, or wider-than-u32 usage stays absent so Limitador uses
++/// its configured `missing_usage_charge` rather than charging a partial value.
++#[cfg(feature = "policy-token-accounting")]
++fn publish_policy_completion_usage(ctx: &mut HttpFilterContext<'_>, usage: TokenUsage) {
++    let Ok(input_tokens) = u32::try_from(usage.input_tokens()) else {
++        return;
++    };
++    let Ok(output_tokens) = u32::try_from(usage.output_tokens()) else {
++        return;
++    };
++    let Ok(total_tokens) = u32::try_from(usage.total_tokens()) else {
++        return;
++    };
++
++    ctx.extensions
++        .get_or_insert_with(PolicyResponseContext::default)
++        .set_completion(CompletionExtension {
++            tokens: Some(PolicyTokenUsage {
++                input_tokens,
++                output_tokens,
++                total_tokens,
++                ..PolicyTokenUsage::default()
++            }),
++            ..CompletionExtension::default()
++        });
++}
++
+ /// Publish final usage into the trusted metadata-only PPE response context.
+ #[cfg(feature = "token-quota-filter")]
+ fn publish_quota_policy_context(ctx: &mut HttpFilterContext<'_>) {
+@@ -554,6 +596,8 @@ fn record_json_usage(ctx: &mut HttpFilterContext<'_>, provider: ProviderKind, da
+     };
+ 
+     publish_token_usage(ctx, usage);
++    #[cfg(feature = "policy-token-accounting")]
++    publish_policy_completion_usage(ctx, usage);
+     debug!(
+         input = usage.input_tokens(),
+         output = usage.output_tokens(),
+@@ -726,6 +770,20 @@ fn finalize_streaming_counts(ctx: &mut HttpFilterContext<'_>, counts: &StreamCou
+     if has_accumulated {
+         publish_accumulated_streaming_usage(ctx, counts);
+     }
++
++    // The normalized metadata path retains partial provider reports by
++    // filling an absent side with zero. Policy accounting must not mistake
++    // that projection for complete usage: Anthropic reports input at
++    // `message_start` and output later at `message_delta`. If either side is
++    // absent, or an oversized tail was discarded, leave completion unset so
++    // Limitador applies its configured missing-usage charge.
++    #[cfg(feature = "policy-token-accounting")]
++    if !dropped_tail && let (Some(input), Some(output)) = (counts.input, counts.output) {
++        let usage = TokenUsage::new(input, output, counts.total)
++            .with_cache(counts.cache_read, counts.cache_write)
++            .with_reasoning(counts.reasoning);
++        publish_policy_completion_usage(ctx, usage);
++    }
+ }
+ 
+ /// Publishes streaming accumulators to the well-known `token.*` metadata keys.
+diff --git a/filters/src/token_usage/count/tests.rs b/filters/src/token_usage/count/tests.rs
+index 85f64533a654c3975642590f081b9f128b23038f..c553130cee178a4913fbd70591b74bc887b66ecc 100644
+--- a/filters/src/token_usage/count/tests.rs
++++ b/filters/src/token_usage/count/tests.rs
+@@ -405,6 +405,122 @@ async fn sse_openai_final_usage_event() {
+     assert_eq!(total.as_deref(), Some("30"), "OpenAI SSE total tokens");
+ }
+ 
++#[cfg(feature = "policy-token-accounting")]
++#[tokio::test]
++async fn policy_sse_usage_is_published_only_at_clean_eof() {
++    let filter = make_filter(ProviderKind::OpenAi);
++    let req = crate::test_utils::make_request(http::Method::POST, "/v1/chat/completions");
++    let mut ctx = make_ctx(&req);
++    let mut response = make_response_with_content_type("text/event-stream");
++    ctx.response_header = Some(&mut response);
++    drop(filter.on_response(&mut ctx).await.unwrap());
++    ctx.response_header = None;
++
++    assert!(
++        ctx.extensions
++            .get::<PolicyResponseContext>()
++            .is_some_and(PolicyResponseContext::reports_stream_usage),
++        "the host explicitly opts event streams into Policy usage reporting"
++    );
++    let mut first = Some(Bytes::from_static(
++        b"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
++    ));
++    drop(filter.on_response_body(&mut ctx, &mut first, false).await.unwrap());
++    assert!(
++        ctx.extensions
++            .get::<PolicyResponseContext>()
++            .and_then(PolicyResponseContext::completion)
++            .is_none(),
++        "partial events never become a Policy completion"
++    );
++
++    let mut terminal = Some(Bytes::from_static(
++        b"data: {\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":8,\"total_tokens\":20}}\n\ndata: [DONE]\n\n",
++    ));
++    drop(filter.on_response_body(&mut ctx, &mut terminal, true).await.unwrap());
++    let usage = ctx
++        .extensions
++        .get::<PolicyResponseContext>()
++        .and_then(PolicyResponseContext::completion)
++        .and_then(|completion| completion.tokens.as_ref());
++    assert_eq!(
++        usage.map(|usage| (usage.input_tokens, usage.output_tokens, usage.total_tokens)),
++        Some((12, 8, 20))
++    );
++}
++
++#[cfg(feature = "policy-token-accounting")]
++#[tokio::test]
++async fn policy_anthropic_input_only_stream_does_not_publish_completion() {
++    let filter = make_filter(ProviderKind::Anthropic);
++    let req = crate::test_utils::make_request(http::Method::POST, "/v1/messages");
++    let mut ctx = make_ctx(&req);
++    let mut response = make_response_with_content_type("text/event-stream");
++    ctx.response_header = Some(&mut response);
++    drop(filter.on_response(&mut ctx).await.unwrap());
++    ctx.response_header = None;
++
++    let mut message_start = Some(Bytes::from_static(
++        b"data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
++    ));
++    drop(
++        filter
++            .on_response_body(&mut ctx, &mut message_start, true)
++            .await
++            .unwrap(),
++    );
++
++    assert_eq!(
++        ctx.filter_metadata.get(crate::token_usage::META_TOKEN_INPUT),
++        Some("12")
++    );
++    assert_eq!(
++        ctx.filter_metadata.get(crate::token_usage::META_TOKEN_OUTPUT),
++        Some("0")
++    );
++    assert!(
++        ctx.extensions
++            .get::<PolicyResponseContext>()
++            .and_then(PolicyResponseContext::completion)
++            .is_none(),
++        "one-sided Anthropic usage must use Policy's missing-usage charge"
++    );
++}
++
++#[cfg(feature = "policy-token-accounting")]
++#[test]
++fn policy_usage_rejects_overflow_and_nonrepresentable_counts() {
++    let req = crate::test_utils::make_request(http::Method::POST, "/v1/chat/completions");
++    let mut ctx = make_ctx(&req);
++    let partial_counts = StreamCounts {
++        input: Some(12),
++        output: Some(8),
++        total: Some(20),
++        ..StreamCounts::default()
++    };
++    finalize_streaming_counts(&mut ctx, &partial_counts, true);
++    assert!(
++        ctx.extensions
++            .get::<PolicyResponseContext>()
++            .and_then(PolicyResponseContext::completion)
++            .is_none(),
++        "partial counts from an overflowed capture are not charged"
++    );
++
++    let mut ctx = make_ctx(&req);
++    publish_policy_completion_usage(
++        &mut ctx,
++        TokenUsage::new(u64::from(u32::MAX) + 1, 8, Some(u64::from(u32::MAX) + 9)),
++    );
++    assert!(
++        ctx.extensions
++            .get::<PolicyResponseContext>()
++            .and_then(PolicyResponseContext::completion)
++            .is_none(),
++        "a count wider than Policy's u32 usage type remains unavailable"
++    );
++}
++
+ #[tokio::test]
+ async fn sse_openai_responses_final_usage_event() {
+     let events = concat!(
+diff --git a/server/Cargo.toml b/server/Cargo.toml
+index c6b8ad0074736d32b34399e9a9332efa7f6d6def..0e0945535281183e1dc04e4a717f889b0ba590a8 100644
+--- a/server/Cargo.toml
++++ b/server/Cargo.toml
+@@ -40,6 +40,15 @@ policy-engine = [
+     "praxis-filter/policy-engine",
+     "praxis-protocol/policy-engine",
+ ]
++# Compile the Policy Limitador plugin and expose the trusted AI token-usage
++# handoff. Kept opt-in so normal and feature-off gateway builds are unchanged.
++policy-token-accounting = [
++    "experimental",
++    "policy-engine",
++    "praxis-ai-filters/policy-token-accounting",
++    "praxis-filter/policy-experimental-ratelimit",
++    "praxis-protocol/policy-experimental-ratelimit",
++]
+ # aws_sigv4_sign: AWS Signature V4 request signing.
+ aws-sigv4-filter = ["praxis-ai-filters/aws-sigv4-filter"]
+ # Opt-in OpenAI filter groups (see praxis-ai-apis for what each one contains).

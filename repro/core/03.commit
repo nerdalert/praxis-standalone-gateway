@@ -1,0 +1,14 @@
+tree dffa03759cb4fb1e88adae771371619cb2da5d61
+parent 47836f44d639aa403cf10d551ff90f1e9b9e4c73
+author Brent Salisbury <bsalisbu@redhat.com> 1798510367 +0000
+committer Brent Salisbury <bsalisbu@redhat.com> 1798510367 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgPhRmr/GP7yBxpoSoi0Bsn3glJW
+ qXxMlPCj0TQtFL8cgAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+ AAAAQHeXQf4pKBhbXNzoynUNVD4pV9BYl0r4+8xyHntxJF3NRt+xT/ho2ncPm3S3SvifRp
+ 9WJFxmzbhHDrE+iVNIkAU=
+ -----END SSH SIGNATURE-----
+
+fix(policy): separate usage and response policy opt-in
+
+Signed-off-by: Brent Salisbury <bsalisbu@redhat.com>

@@ -1,0 +1,300 @@
+diff --git a/crates/filter/src/builtins/http/security/policy/context.rs b/crates/filter/src/builtins/http/security/policy/context.rs
+index fbfd41ba4d41846571e031bb240adfb2b6d3528e..b1943e7063bcbfc0c44ffdfeb73feb6a6eff2127 100644
+--- a/crates/filter/src/builtins/http/security/policy/context.rs
++++ b/crates/filter/src/builtins/http/security/policy/context.rs
+@@ -5,13 +5,17 @@
+ 
+ use std::{collections::HashMap, sync::Arc};
+ 
+-use ppe::praxis_policy_core::error::PluginViolation;
++use ppe::praxis_policy_core::{error::PluginViolation, extensions::CompletionExtension};
+ 
+ /// Host-provided values for a metadata-only inference response invocation.
+ #[derive(Clone, Debug, Default)]
+ pub struct PolicyResponseContext {
+     /// Values exposed to PPE under `custom.*`.
+     custom: Arc<HashMap<String, serde_json::Value>>,
++    /// Whether the host reports usage for a streamed response.
++    stream_usage_reporting: bool,
++    /// Trusted usage metadata for a response whose body does not contain it.
++    completion: Option<CompletionExtension>,
+ }
+ 
+ impl PolicyResponseContext {
+@@ -20,9 +24,37 @@ impl PolicyResponseContext {
+     pub fn new(custom: HashMap<String, serde_json::Value>) -> Self {
+         Self {
+             custom: Arc::new(custom),
++            stream_usage_reporting: false,
++            completion: None,
+         }
+     }
+ 
++    /// Opt in to `ratelimit.llm_output` reports for successful event streams.
++    ///
++    /// Event streams remain uncharged unless a trusted host filter explicitly
++    /// enables reporting. The host must set a completion before the clean EOF
++    /// when the stream carries usage outside a complete JSON response body.
++    pub fn enable_stream_usage_reporting(&mut self) {
++        self.stream_usage_reporting = true;
++    }
++
++    /// Provide trusted completion metadata for output usage reporting.
++    pub fn set_completion(&mut self, completion: CompletionExtension) {
++        self.completion = Some(completion);
++    }
++
++    /// Whether the host opted in to streamed usage reporting.
++    #[must_use]
++    pub fn reports_stream_usage(&self) -> bool {
++        self.stream_usage_reporting
++    }
++
++    /// Return trusted completion metadata supplied by the host.
++    #[must_use]
++    pub fn completion(&self) -> Option<&CompletionExtension> {
++        self.completion.as_ref()
++    }
++
+     /// Merge trusted host values into the response context.
+     ///
+     /// New values replace existing values with the same key while preserving
+@@ -86,4 +118,24 @@ mod tests {
+         assert_eq!(context.custom().get("quota"), Some(&serde_json::json!(2)));
+         assert!(earlier.custom().get("quota").is_none(), "clones must remain snapshots");
+     }
++
++    #[test]
++    fn streamed_usage_requires_explicit_opt_in_and_keeps_completion() {
++        let mut context = PolicyResponseContext::default();
++        assert!(!context.reports_stream_usage());
++        assert!(context.completion().is_none());
++
++        let completion = CompletionExtension {
++            model: Some("test-model".to_owned()),
++            ..Default::default()
++        };
++        context.enable_stream_usage_reporting();
++        context.set_completion(completion.clone());
++
++        assert!(context.reports_stream_usage());
++        assert_eq!(
++            context.completion().and_then(|completion| completion.model.as_deref()),
++            Some("test-model")
++        );
++    }
+ }
+diff --git a/crates/filter/src/builtins/http/security/policy/filter.rs b/crates/filter/src/builtins/http/security/policy/filter.rs
+index 5df79cd79dc14d9f1ce9475d6419f4729b249a24..f69d8057c4e8fcc7602c7792d553c7810624b610 100644
+--- a/crates/filter/src/builtins/http/security/policy/filter.rs
++++ b/crates/filter/src/builtins/http/security/policy/filter.rs
+@@ -3124,17 +3124,22 @@ impl PolicyFilter {
+     /// report is owed. Everything after only reads that decision.
+     ///
+     /// The report is owed when `llm_input` admitted the request, the upstream
+-    /// answered, and the answer is a 2xx that is not an event stream. A 2xx
+-    /// without a body counts. An informational head is not final, so it never
+-    /// arms.
++    /// answered, and the answer is a 2xx. Event streams require explicit host
++    /// opt-in. A 2xx without a body counts. An informational head is not final,
++    /// so it never arms.
+     fn arm_llm_output_report(&self, ctx: &mut HttpFilterContext<'_>, event_stream: bool) {
++        let stream_usage_enabled = event_stream
++            && ctx
++                .extensions
++                .get::<PolicyResponseContext>()
++                .is_some_and(PolicyResponseContext::reports_stream_usage);
+         let owed = self.limit_llm_output
+             && ctx.upstream_reached
+             && ctx
+                 .response_header
+                 .as_ref()
+                 .is_some_and(|response| response.status.is_success())
+-            && !event_stream
++            && (!event_stream || stream_usage_enabled)
+             && state(ctx).is_some_and(|state| state.limits.llm_input_admitted);
+         if owed {
+             state_mut(ctx).limits.llm_output.arm();
+@@ -3223,7 +3228,8 @@ impl PolicyFilter {
+     }
+ 
+     /// Send the `ratelimit.llm_output` report at end of stream, with the usage
+-    /// the buffered body carries. Does nothing unless a report is owed.
++    /// the buffered body carries or trusted host metadata supplies. Does
++    /// nothing unless a report is owed.
+     ///
+     /// Only a body still in `StreamBuffer` mode is the whole response. Once any
+     /// filter released the buffer, the body is just the last chunk and its usage
+@@ -3243,8 +3249,28 @@ impl PolicyFilter {
+             }
+             let parsed = matches!(ctx.response_body_mode, BodyMode::StreamBuffer { .. })
+                 .then(|| ParsedLlmResponse::parse(&body.cloned().unwrap_or_default()));
+-            self.report_llm_output(ctx, parsed.as_ref().map(ParsedLlmResponse::completion))
+-                .await;
++            let mut parsed_completion = parsed
++                .as_ref()
++                .filter(|parsed| parsed.is_object())
++                .map(ParsedLlmResponse::completion);
++            let host_completion = ctx
++                .extensions
++                .get::<PolicyResponseContext>()
++                .and_then(PolicyResponseContext::completion)
++                .cloned();
++            // Core understands the common `usage` object, while a trusted
++            // protocol host can extract provider-specific shapes such as
++            // Google's `usageMetadata`. Preserve Core's other parsed
++            // completion fields and use host tokens only when Core has none.
++            if let (Some(parsed), Some(host)) = (parsed_completion.as_mut(), host_completion.as_ref())
++                && parsed.tokens.is_none()
++            {
++                parsed.tokens.clone_from(&host.tokens);
++            }
++            let completion = parsed_completion
++                .or(host_completion)
++                .or_else(|| parsed.as_ref().map(ParsedLlmResponse::completion));
++            self.report_llm_output(ctx, completion).await;
+             parsed
+         })
+     }
+diff --git a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+index 74d9e548b43596036f7bf981f916a31aa1790036..96b510816e536d730b4a4a591029385e91160f43 100644
+--- a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
++++ b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+@@ -7,6 +7,7 @@
+ 
+ use bytes::Bytes;
+ use http::{HeaderValue, StatusCode};
++use ppe::praxis_policy_core::extensions::{CompletionExtension, TokenUsage};
+ 
+ use super::{
+     config::{BodyAccessMode, PolicyFilterConfig},
+@@ -244,6 +245,40 @@ async fn a_buffered_body_reports_the_usage_it_carries() {
+     );
+ }
+ 
++#[tokio::test(flavor = "multi_thread")]
++async fn trusted_host_usage_fills_a_provider_specific_json_body() {
++    let (_dir, path, calls) = recorded_policy("test/or-eos-host-usage", &token_policy("{}"));
++    let policy = read_write(filter_config(path));
++    let mut req = request(Some("alice"));
++    req.uri = "/v1/chat/completions".parse().unwrap();
++    let mut ctx = context(&req, 1);
++    admit(&policy, &mut ctx).await;
++    let mut host_context = PolicyResponseContext::default();
++    host_context.set_completion(CompletionExtension {
++        tokens: Some(TokenUsage {
++            input_tokens: 10,
++            output_tokens: 50,
++            total_tokens: 60,
++            ..Default::default()
++        }),
++        ..Default::default()
++    });
++    ctx.extensions.insert(host_context);
++    let mut response = Head::json(200).response();
++    ctx.upstream_reached = true;
++    ctx.response_header = Some(&mut response);
++    let _head = policy.on_response(&mut ctx).await.unwrap();
++    ctx.response_header = None;
++
++    let body_text = r#"{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":50,"totalTokenCount":60}}"#;
++    let mut body = None;
++    let _eos = end_body(&policy, &mut ctx, Tail::buffered(body_text), &mut body)
++        .await
++        .unwrap();
++
++    assert_eq!(reports(&calls), ["tokens=60 status=200"]);
++}
++
+ #[tokio::test(flavor = "multi_thread")]
+ async fn a_body_without_readable_usage_reports_no_tokens() {
+     let cases = [
+@@ -314,11 +349,87 @@ async fn a_token_only_policy_passes_an_event_stream_through_as_it_arrives() {
+     let action = policy.on_response_body(&mut ctx, &mut chunk, false).await.unwrap();
+     assert!(
+         matches!(action, FilterAction::Release),
+-        "an event stream is never charged, so buffering it only delays the client: {action:?}"
++        "an event stream is not charged by default, so buffering it only delays the client: {action:?}"
+     );
++    let _eos = end_body(&policy, &mut ctx, Tail::fragment("data: [DONE]\n\n"), &mut chunk)
++        .await
++        .unwrap();
+     assert!(reports(&calls).is_empty(), "{calls:?}");
+ }
+ 
++#[tokio::test(flavor = "multi_thread")]
++async fn an_opted_in_event_stream_reports_trusted_usage_at_clean_eof() {
++    let (_dir, path, calls) = recorded_policy("test/or-sse-usage", &token_policy("{}"));
++    let policy = filter(path);
++    let mut response = Head::json(200).with("content-type", "text/event-stream").response();
++    let mut req = request(Some("alice"));
++    req.uri = "/v1/chat/completions".parse().unwrap();
++    let mut ctx = context(&req, 1);
++    admit(&policy, &mut ctx).await;
++    let mut response_context = PolicyResponseContext::default();
++    response_context.enable_stream_usage_reporting();
++    ctx.extensions.insert(response_context);
++    ctx.upstream_reached = true;
++    ctx.response_header = Some(&mut response);
++    let _head = policy.on_response(&mut ctx).await.unwrap();
++
++    let mut chunk = Some(Bytes::from_static(b"data: {\"choices\":[]}\n\n"));
++    let action = policy.on_response_body(&mut ctx, &mut chunk, false).await.unwrap();
++    assert!(
++        matches!(action, FilterAction::Release),
++        "the SSE chunk stays progressive"
++    );
++    ctx.extensions
++        .get_mut::<PolicyResponseContext>()
++        .unwrap()
++        .set_completion(CompletionExtension {
++            tokens: Some(TokenUsage {
++                input_tokens: 10,
++                output_tokens: 50,
++                total_tokens: 60,
++                ..Default::default()
++            }),
++            ..Default::default()
++        });
++
++    let _eos = end_body(&policy, &mut ctx, Tail::fragment("data: [DONE]\n\n"), &mut chunk)
++        .await
++        .unwrap();
++
++    assert_eq!(reports(&calls), ["tokens=60 status=200"]);
++    assert_eq!(state(&ctx).unwrap().limits.llm_output, OutputReport::Sent);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn an_opted_in_event_stream_without_trusted_usage_reports_missing_usage() {
++    let (_dir, path, calls) = recorded_policy("test/or-sse-no-usage", &token_policy("{}"));
++    let policy = filter(path);
++    let mut response = Head::json(200).with("content-type", "text/event-stream").response();
++    let mut req = request(Some("alice"));
++    req.uri = "/v1/chat/completions".parse().unwrap();
++    let mut ctx = context(&req, 1);
++    admit(&policy, &mut ctx).await;
++    let mut response_context = PolicyResponseContext::default();
++    response_context.enable_stream_usage_reporting();
++    ctx.extensions.insert(response_context);
++    ctx.upstream_reached = true;
++    ctx.response_header = Some(&mut response);
++    let _head = policy.on_response(&mut ctx).await.unwrap();
++    let mut chunk = Some(Bytes::from_static(b"data: [DONE]\n\n"));
++    let action = policy.on_response_body(&mut ctx, &mut chunk, false).await.unwrap();
++    assert!(
++        matches!(action, FilterAction::Release),
++        "the SSE chunk stays progressive"
++    );
++
++    let _eos = end_body(&policy, &mut ctx, Tail::fragment(""), &mut chunk)
++        .await
++        .unwrap();
++
++    assert_eq!(reports(&calls), ["tokens=none status=200"]);
++    assert_eq!(state(&ctx).unwrap().limits.llm_output, OutputReport::Sent);
++}
++
+ #[tokio::test(flavor = "multi_thread")]
+ async fn the_report_runs_before_cmf_llm_output() {
+     let policy = hook_policy(&[("llm-out", "cmf.llm_output", "{}")]);

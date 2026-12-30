@@ -1,0 +1,184 @@
+diff --git a/crates/filter/src/builtins/http/security/policy/context.rs b/crates/filter/src/builtins/http/security/policy/context.rs
+index b1943e7063bcbfc0c44ffdfeb73feb6a6eff2127..e71ba0486a5aaef056929b0109b23fb245d18bd8 100644
+--- a/crates/filter/src/builtins/http/security/policy/context.rs
++++ b/crates/filter/src/builtins/http/security/policy/context.rs
+@@ -5,7 +5,10 @@
+ 
+ use std::{collections::HashMap, sync::Arc};
+ 
+-use ppe::praxis_policy_core::{error::PluginViolation, extensions::CompletionExtension};
++use ppe::praxis_policy_core::{
++    error::PluginViolation,
++    extensions::{CompletionExtension, TokenUsage},
++};
+ 
+ /// Host-provided values for a metadata-only inference response invocation.
+ #[derive(Clone, Debug, Default)]
+@@ -16,6 +19,8 @@ pub struct PolicyResponseContext {
+     stream_usage_reporting: bool,
+     /// Trusted usage metadata for a response whose body does not contain it.
+     completion: Option<CompletionExtension>,
++    /// Explicit host authority for output metering, including known-missing usage.
++    authoritative_token_usage: Option<Option<TokenUsage>>,
+ }
+ 
+ impl PolicyResponseContext {
+@@ -26,6 +31,7 @@ impl PolicyResponseContext {
+             custom: Arc::new(custom),
+             stream_usage_reporting: false,
+             completion: None,
++            authoritative_token_usage: None,
+         }
+     }
+ 
+@@ -43,6 +49,23 @@ impl PolicyResponseContext {
+         self.completion = Some(completion);
+     }
+ 
++    /// Set the token usage that Policy must use for output metering.
++    ///
++    /// Calling this method establishes host authority even when `usage` is
++    /// `None`; in that case Policy must report missing usage and apply its
++    /// configured fallback instead of inferring a partial count from the body.
++    /// Leaving this value unset preserves Policy's existing body parsing and
++    /// trusted-completion behavior.
++    pub fn set_authoritative_token_usage(&mut self, usage: Option<TokenUsage>) {
++        self.authoritative_token_usage = Some(usage);
++    }
++
++    /// Return explicitly authoritative host token usage, if present.
++    #[must_use]
++    pub fn authoritative_token_usage(&self) -> Option<Option<&TokenUsage>> {
++        self.authoritative_token_usage.as_ref().map(Option::as_ref)
++    }
++
+     /// Whether the host opted in to streamed usage reporting.
+     #[must_use]
+     pub fn reports_stream_usage(&self) -> bool {
+diff --git a/crates/filter/src/builtins/http/security/policy/filter.rs b/crates/filter/src/builtins/http/security/policy/filter.rs
+index f69d8057c4e8fcc7602c7792d553c7810624b610..20252f8f763c93528dc54a3d15e3f375f58f15cc 100644
+--- a/crates/filter/src/builtins/http/security/policy/filter.rs
++++ b/crates/filter/src/builtins/http/security/policy/filter.rs
+@@ -3258,18 +3258,26 @@ impl PolicyFilter {
+                 .get::<PolicyResponseContext>()
+                 .and_then(PolicyResponseContext::completion)
+                 .cloned();
++            let authoritative_token_usage = ctx
++                .extensions
++                .get::<PolicyResponseContext>()
++                .and_then(PolicyResponseContext::authoritative_token_usage);
+             // Core understands the common `usage` object, while a trusted
+             // protocol host can extract provider-specific shapes such as
+             // Google's `usageMetadata`. Preserve Core's other parsed
+-            // completion fields and use host tokens only when Core has none.
++            // completion fields and use host tokens only when Core has none,
++            // unless the host explicitly marks its usage as authoritative.
+             if let (Some(parsed), Some(host)) = (parsed_completion.as_mut(), host_completion.as_ref())
+                 && parsed.tokens.is_none()
+             {
+                 parsed.tokens.clone_from(&host.tokens);
+             }
+-            let completion = parsed_completion
++            let mut completion = parsed_completion
+                 .or(host_completion)
+                 .or_else(|| parsed.as_ref().map(ParsedLlmResponse::completion));
++            if let Some(authoritative_token_usage) = authoritative_token_usage {
++                completion.get_or_insert_with(CompletionExtension::default).tokens = authoritative_token_usage.cloned();
++            }
+             self.report_llm_output(ctx, completion).await;
+             parsed
+         })
+diff --git a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+index 96b510816e536d730b4a4a591029385e91160f43..5cbd9b40dddb5a0098fd6ef902e8679bd564e771 100644
+--- a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
++++ b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+@@ -245,6 +245,89 @@ async fn a_buffered_body_reports_the_usage_it_carries() {
+     );
+ }
+ 
++#[tokio::test(flavor = "multi_thread")]
++async fn an_unmarked_partial_json_report_keeps_existing_body_parsing() {
++    let (_dir, path, calls) = recorded_policy("test/or-eos-unmarked-partial", &token_policy("{}"));
++    let partial = r#"{"usage":{"prompt_tokens":7}}"#;
++    let _outcome = respond_with_body(
++        &read_write(filter_config(path)),
++        Head::json(200),
++        Tail::buffered(partial),
++    )
++    .await;
++
++    assert_eq!(reports(&calls), ["tokens=7 status=200"]);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn authoritative_missing_usage_uses_the_fallback_instead_of_partial_json() {
++    let (_dir, path, calls) = recorded_policy("test/or-eos-authoritative-missing", &token_policy("{}"));
++    let partial = r#"{"usage":{"prompt_tokens":7}}"#;
++    let policy = read_write(filter_config(path));
++    let outcome = respond_with(&policy, &[Head::json(200)], Some(Tail::buffered(partial)), |ctx| {
++        let mut host = PolicyResponseContext::default();
++        host.set_authoritative_token_usage(None);
++        ctx.extensions.insert(host);
++    })
++    .await;
++
++    assert!(matches!(outcome.action, Ok(FilterAction::Continue)));
++    assert_eq!(reports(&calls), ["tokens=none status=200"]);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn authoritative_complete_usage_replaces_body_counts() {
++    let (_dir, path, calls) = recorded_policy("test/or-eos-authoritative-complete", &token_policy("{}"));
++    let conflicting = r#"{"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}"#;
++    let policy = read_write(filter_config(path));
++    let outcome = respond_with(&policy, &[Head::json(200)], Some(Tail::buffered(conflicting)), |ctx| {
++        let mut host = PolicyResponseContext::default();
++        host.set_authoritative_token_usage(Some(TokenUsage {
++            input_tokens: 10,
++            output_tokens: 50,
++            total_tokens: 60,
++            ..Default::default()
++        }));
++        ctx.extensions.insert(host);
++    })
++    .await;
++
++    assert!(matches!(outcome.action, Ok(FilterAction::Continue)));
++    assert_eq!(reports(&calls), ["tokens=60 status=200"]);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn authoritative_missing_usage_supersedes_complete_json_body() {
++    let (_dir, path, calls) = recorded_policy("test/or-authoritative-missing-complete-body", &token_policy("{}"));
++    let complete = r#"{"usage":{"prompt_tokens":10,"completion_tokens":50,"total_tokens":60}}"#;
++    let policy = read_write(filter_config(path));
++    let outcome = respond_with(&policy, &[Head::json(200)], Some(Tail::buffered(complete)), |ctx| {
++        let mut host = PolicyResponseContext::default();
++        host.set_authoritative_token_usage(None);
++        ctx.extensions.insert(host);
++    })
++    .await;
++
++    assert!(matches!(outcome.action, Ok(FilterAction::Continue)));
++    assert_eq!(reports(&calls), ["tokens=none status=200"]);
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn authoritative_zero_usage_replaces_body_counts() {
++    let (_dir, path, calls) = recorded_policy("test/or-authoritative-zero", &token_policy("{}"));
++    let conflicting = r#"{"usage":{"prompt_tokens":10,"completion_tokens":50,"total_tokens":60}}"#;
++    let policy = read_write(filter_config(path));
++    let outcome = respond_with(&policy, &[Head::json(200)], Some(Tail::buffered(conflicting)), |ctx| {
++        let mut host = PolicyResponseContext::default();
++        host.set_authoritative_token_usage(Some(TokenUsage::default()));
++        ctx.extensions.insert(host);
++    })
++    .await;
++
++    assert!(matches!(outcome.action, Ok(FilterAction::Continue)));
++    assert_eq!(reports(&calls), ["tokens=0 status=200"]);
++}
++
+ #[tokio::test(flavor = "multi_thread")]
+ async fn trusted_host_usage_fills_a_provider_specific_json_body() {
+     let (_dir, path, calls) = recorded_policy("test/or-eos-host-usage", &token_policy("{}"));

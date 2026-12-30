@@ -1,0 +1,122 @@
+name: ${COMPOSE_PROJECT_NAME:?unique project name required}
+
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:?locally built gateway image required}
+    pull_policy: never
+    command: ["-c", "/etc/praxis/gateway.yaml"]
+    user: "${PUID:?host uid required}:${PGID:?host gid required}"
+    environment:
+      OPENAI_UPSTREAM_KEY: ${OPENAI_UPSTREAM_KEY:?synthetic fixture key required}
+      ANTHROPIC_UPSTREAM_KEY: ${ANTHROPIC_UPSTREAM_KEY:?synthetic fixture key required}
+    volumes:
+      - type: bind
+        source: ${GATEWAY_CONFIG_DIR:?generated config directory required}
+        target: /etc/praxis
+        read_only: true
+      - type: bind
+        source: ${AUTH_DIR:?Policy key directory required}
+        target: /run/praxis-auth
+        read_only: true
+    ports:
+      - "127.0.0.1:${GATEWAY_HOST_PORT:?loopback gateway port required}:8080"
+      - "127.0.0.1:${GATEWAY_METRICS_HOST_PORT:?loopback metrics port required}:9901"
+    networks: [project-local]
+    depends_on:
+      provider-openai:
+        condition: service_healthy
+      provider-anthropic:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    labels:
+      org.praxis.poc.owner: standalone-gateway
+      org.praxis.poc.run: ${RUN_ID:?unique run id required}
+
+  provider-openai:
+    image: ${FIXTURE_IMAGE:?locally built fixture image required}
+    pull_policy: never
+    user: "${PUID:?host uid required}:${PGID:?host gid required}"
+    command: ["--provider", "openai", "--port", "18081"]
+    environment:
+      FIXTURE_PROVIDER: openai
+      FIXTURE_TLS_PORT: ${FIXTURE_TLS_PORT:-}
+      FIXTURE_EXPECTED_PROVIDER_KEY: ${OPENAI_UPSTREAM_KEY:?synthetic fixture key required}
+      FIXTURE_CONTROL_TOKEN: ${FIXTURE_CONTROL_TOKEN:?fixture control credential required}
+      FIXTURE_RECEIPT_PATH: /evidence/openai.jsonl
+    volumes:
+      - type: bind
+        source: ${RECEIPTS_DIR:?run receipts directory required}
+        target: /evidence
+      - type: bind
+        source: ${OPENAI_TLS_DIR:-./fixtures}
+        target: /fixture-tls
+        read_only: true
+    ports: ["127.0.0.1:${OPENAI_CONTROL_HOST_PORT:?loopback control port required}:18081"]
+    networks: [project-local]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18081/__health', timeout=1)"
+      interval: 1s
+      timeout: 2s
+      retries: 30
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    labels:
+      org.praxis.poc.owner: standalone-gateway
+      org.praxis.poc.run: ${RUN_ID:?unique run id required}
+
+  provider-anthropic:
+    image: ${FIXTURE_IMAGE:?locally built fixture image required}
+    pull_policy: never
+    user: "${PUID:?host uid required}:${PGID:?host gid required}"
+    command: ["--provider", "anthropic", "--port", "18083"]
+    environment:
+      FIXTURE_PROVIDER: anthropic
+      FIXTURE_TLS_PORT: ${FIXTURE_TLS_PORT:-}
+      FIXTURE_EXPECTED_PROVIDER_KEY: ${ANTHROPIC_UPSTREAM_KEY:?synthetic fixture key required}
+      FIXTURE_CONTROL_TOKEN: ${FIXTURE_CONTROL_TOKEN:?fixture control credential required}
+      FIXTURE_RECEIPT_PATH: /evidence/anthropic.jsonl
+    volumes:
+      - type: bind
+        source: ${RECEIPTS_DIR:?run receipts directory required}
+        target: /evidence
+      - type: bind
+        source: ${ANTHROPIC_TLS_DIR:-./fixtures}
+        target: /fixture-tls
+        read_only: true
+    ports: ["127.0.0.1:${ANTHROPIC_CONTROL_HOST_PORT:?loopback control port required}:18083"]
+    networks: [project-local]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18083/__health', timeout=1)"
+      interval: 1s
+      timeout: 2s
+      retries: 30
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    labels:
+      org.praxis.poc.owner: standalone-gateway
+      org.praxis.poc.run: ${RUN_ID:?unique run id required}
+
+networks:
+  project-local:
+    # Project-local bridge with container egress; published host ports bind to loopback.
+    labels:
+      org.praxis.poc.owner: standalone-gateway
+      org.praxis.poc.run: ${RUN_ID:?unique run id required}
