@@ -1,0 +1,5 @@
+# Preserve original commit bytes for the source replay.
+repro/**/*.commit -text
+# Context lines in Git patches contain a literal leading space.
+repro/*.patch whitespace=-blank-at-eol
+repro/**/*.patch whitespace=-blank-at-eol

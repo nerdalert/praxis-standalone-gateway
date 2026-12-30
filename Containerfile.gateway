@@ -1,0 +1,27 @@
+ARG RUNTIME_IMAGE=ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+FROM ${RUNTIME_IMAGE}
+
+ARG AI_REVISION
+ARG AI_DIFF_SHA256
+ARG CORE_REVISION
+ARG CORE_DIFF_SHA256
+ARG BUILD_FEATURES
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin praxis \
+    && mkdir -p /etc/praxis /run/praxis-auth /tmp \
+    && chown root:root /etc/praxis /run/praxis-auth
+
+COPY --chown=root:root --chmod=0555 praxis-ai /usr/local/bin/praxis-ai
+LABEL org.opencontainers.image.title="Praxis Standalone Gateway POC" \
+      org.opencontainers.image.revision="${AI_REVISION}" \
+      org.praxis.source.ai-diff-sha256="${AI_DIFF_SHA256}" \
+      org.praxis.source.core-revision="${CORE_REVISION}" \
+      org.praxis.source.core-diff-sha256="${CORE_DIFF_SHA256}" \
+      org.praxis.build.features="${BUILD_FEATURES}"
+USER 10001:10001
+WORKDIR /etc/praxis
+EXPOSE 8080 9901
+ENTRYPOINT ["/usr/local/bin/praxis-ai"]

@@ -1,0 +1,384 @@
+diff --git a/crates/filter/src/builtins/http/security/policy/context.rs b/crates/filter/src/builtins/http/security/policy/context.rs
+index e71ba0486a5aaef056929b0109b23fb245d18bd8..8e96939dd7056d4272035b19545ee04444898e0d 100644
+--- a/crates/filter/src/builtins/http/security/policy/context.rs
++++ b/crates/filter/src/builtins/http/security/policy/context.rs
+@@ -15,6 +15,8 @@ use ppe::praxis_policy_core::{
+ pub struct PolicyResponseContext {
+     /// Values exposed to PPE under `custom.*`.
+     custom: Arc<HashMap<String, serde_json::Value>>,
++    /// Whether the host explicitly opted into metadata-only `cmf.llm_output`.
++    metadata_response_policy: bool,
+     /// Whether the host reports usage for a streamed response.
+     stream_usage_reporting: bool,
+     /// Trusted usage metadata for a response whose body does not contain it.
+@@ -29,12 +31,27 @@ impl PolicyResponseContext {
+     pub fn new(custom: HashMap<String, serde_json::Value>) -> Self {
+         Self {
+             custom: Arc::new(custom),
++            metadata_response_policy: false,
+             stream_usage_reporting: false,
+             completion: None,
+             authoritative_token_usage: None,
+         }
+     }
+ 
++    /// Opt in to metadata-only `cmf.llm_output` evaluation at clean EOF.
++    ///
++    /// This is separate from usage reporting: a host that supplies token
++    /// usage for accounting does not thereby enable response policy.
++    pub fn enable_metadata_response_policy(&mut self) {
++        self.metadata_response_policy = true;
++    }
++
++    /// Whether the host explicitly opted into metadata-only response policy.
++    #[must_use]
++    pub fn reports_metadata_response_policy(&self) -> bool {
++        self.metadata_response_policy
++    }
++
+     /// Opt in to `ratelimit.llm_output` reports for successful event streams.
+     ///
+     /// Event streams remain uncharged unless a trusted host filter explicitly
+@@ -146,6 +163,7 @@ mod tests {
+     fn streamed_usage_requires_explicit_opt_in_and_keeps_completion() {
+         let mut context = PolicyResponseContext::default();
+         assert!(!context.reports_stream_usage());
++        assert!(!context.reports_metadata_response_policy());
+         assert!(context.completion().is_none());
+ 
+         let completion = CompletionExtension {
+@@ -156,9 +174,28 @@ mod tests {
+         context.set_completion(completion.clone());
+ 
+         assert!(context.reports_stream_usage());
++        assert!(
++            !context.reports_metadata_response_policy(),
++            "usage reporting must not opt into response policy"
++        );
+         assert_eq!(
+             context.completion().and_then(|completion| completion.model.as_deref()),
+             Some("test-model")
+         );
+     }
++
++    #[test]
++    fn metadata_response_policy_has_an_independent_opt_in() {
++        let mut context = PolicyResponseContext::default();
++        context.set_authoritative_token_usage(None);
++        assert!(
++            !context.reports_metadata_response_policy(),
++            "metering-only context must not activate metadata response policy"
++        );
++
++        context.enable_metadata_response_policy();
++
++        assert!(context.reports_metadata_response_policy());
++        assert_eq!(context.authoritative_token_usage(), Some(None));
++    }
+ }
+diff --git a/crates/filter/src/builtins/http/security/policy/filter.rs b/crates/filter/src/builtins/http/security/policy/filter.rs
+index 20252f8f763c93528dc54a3d15e3f375f58f15cc..459f1d9c8fe21ac56e8528853c69b4cfdf56265c 100644
+--- a/crates/filter/src/builtins/http/security/policy/filter.rs
++++ b/crates/filter/src/builtins/http/security/policy/filter.rs
+@@ -881,7 +881,9 @@ pub(super) enum ResponseCustomState {
+ ///
+ /// Host filters can provide trusted response metadata through
+ /// `PolicyResponseContext`. The `cmf.llm_output` hook evaluates `custom.*`
+-/// values at end of stream, including under `read_only`, and returns
++/// values at end of stream, including under `read_only`, only when the host
++/// calls `enable_metadata_response_policy()`. Usage reporting by itself does
++/// not enable this hook. It returns
+ /// plugin-written values through `PolicyResponseOutput`. This path neither
+ /// buffers nor exposes response content. A host filter that supplies the
+ /// context must run after `policy` in the filter chain, since response-body
+@@ -1749,9 +1751,9 @@ impl PolicyFilter {
+                 target: "policy.filter",
+                 "policy declares response-phase `llm:` rules (`post_invocation`) but \
+                  `body_access` is `read_only`, which does not buffer the response: rules that \
+-                 need response content will not run. A host may still trigger metadata-only \
+-                 response policy by supplying `PolicyResponseContext`; otherwise set \
+-                 `body_access: read_write`.",
++                 need response content will not run. A host may trigger metadata-only \
++                 response policy with `PolicyResponseContext::enable_metadata_response_policy()`; \
++                 otherwise set `body_access: read_write`.",
+             );
+         }
+     }
+@@ -3022,13 +3024,13 @@ impl PolicyFilter {
+         &self,
+         ctx: &mut HttpFilterContext<'_>,
+     ) -> Result<FilterAction, FilterError> {
+-        let Some(host_custom) = ctx
+-            .extensions
+-            .get::<PolicyResponseContext>()
+-            .map(PolicyResponseContext::custom)
+-        else {
++        let Some(response_context) = ctx.extensions.get::<PolicyResponseContext>() else {
+             return Ok(FilterAction::Continue);
+         };
++        if !response_context.reports_metadata_response_policy() {
++            return Ok(FilterAction::Continue);
++        }
++        let host_custom = response_context.custom();
+         if state(ctx)
+             .is_some_and(|state| matches!(state.metadata_response_dispatch, MetadataResponseDispatch::Complete))
+         {
+@@ -4856,7 +4858,10 @@ impl HttpFilter for PolicyFilter {
+             return Ok(FilterAction::Continue);
+         }
+         if self.llm_post
+-            && ctx.extensions.get::<PolicyResponseContext>().is_some()
++            && ctx
++                .extensions
++                .get::<PolicyResponseContext>()
++                .is_some_and(PolicyResponseContext::reports_metadata_response_policy)
+             && (matches!(self.cfg.body_access, BodyAccessMode::ReadOnly) || self.inference_response_is_streamed(ctx))
+         {
+             return Box::pin(self.dispatch_llm_response_context(ctx)).await;
+diff --git a/crates/filter/src/builtins/http/security/policy/mod.rs b/crates/filter/src/builtins/http/security/policy/mod.rs
+index 03a1c2d43e7ad9cacff0475ea50bec859b07e5a5..ea8528047cb8a65ffdf3d688e2e1872b8fb74992 100644
+--- a/crates/filter/src/builtins/http/security/policy/mod.rs
++++ b/crates/filter/src/builtins/http/security/policy/mod.rs
+@@ -125,11 +125,13 @@
+ //! Output text projection covers Chat and legacy choices,
+ //! Chat function arguments, Responses message text and function arguments,
+ //! and Anthropic top-level content; it does not inspect arbitrary JSON fields.
+-//! A host filter may also provide [`PolicyResponseContext`] after observing a
+-//! response; in that case `cmf.llm_output` evaluates its trusted `custom.*`
+-//! values at end of stream without buffering or exposing response content, and
+-//! returns plugin-written custom values through [`PolicyResponseOutput`]. Policy
+-//! field mutators do not rewrite inference bodies in either direction.
++//! A host filter may provide [`PolicyResponseContext`] after observing a
++//! response. It must call `enable_metadata_response_policy()` to opt in to
++//! metadata-only `cmf.llm_output`; supplying usage for accounting does not
++//! enable that policy hook. The hook evaluates trusted `custom.*` values at
++//! end of stream without buffering or exposing response content, and returns
++//! plugin-written custom values through [`PolicyResponseOutput`]. Policy field
++//! mutators do not rewrite inference bodies in either direction.
+ //! Host filters that create [`PolicyResponseContext`] at end of stream must be
+ //! placed after `policy` in the filter chain, because response-body filters
+ //! execute in reverse chain order.
+diff --git a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+index 5cbd9b40dddb5a0098fd6ef902e8679bd564e771..730b9fa351626e7321a9ced19725b1552882f09a 100644
+--- a/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
++++ b/crates/filter/src/builtins/http/security/policy/output_report_tests.rs
+@@ -608,8 +608,9 @@ async fn metadata_only_order(kind: &'static str, head: Head, tail: Option<Tail>)
+     );
+     let (_dir, path, calls) = recorded_policy(kind, &policy);
+     let supply = |ctx: &mut HttpFilterContext<'_>| {
+-        ctx.extensions
+-            .insert(PolicyResponseContext::new(std::collections::HashMap::new()));
++        let mut response_context = PolicyResponseContext::new(std::collections::HashMap::new());
++        response_context.enable_metadata_response_policy();
++        ctx.extensions.insert(response_context);
+     };
+     let filter = read_write(filter_config(path));
+     let _outcome = respond_with(&filter, &[head], tail, supply).await;
+diff --git a/crates/filter/src/builtins/http/security/policy/tests.rs b/crates/filter/src/builtins/http/security/policy/tests.rs
+index 3fc14ac8e599c2a845f5a32243f6cdc263c4fb1b..1a5e4c69d051281ec213f3e4741c5dbed8c7df36 100644
+--- a/crates/filter/src/builtins/http/security/policy/tests.rs
++++ b/crates/filter/src/builtins/http/security/policy/tests.rs
+@@ -9087,7 +9087,11 @@ async fn assert_host_nonobject_fallback() {
+         &filter,
+         json_response(),
+         b"[\"provider-shaped but non-object\"]",
+-        Some(PolicyResponseContext::default()),
++        Some({
++            let mut context = PolicyResponseContext::default();
++            context.enable_metadata_response_policy();
++            context
++        }),
+     )
+     .await;
+     assert_eq!(
+@@ -9109,7 +9113,9 @@ async fn head_response_preserves_metadata_only_behavior() {
+     req.method = Method::HEAD;
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+     let mut response = crate::test_utils::make_response();
+     response
+         .headers
+@@ -9376,7 +9382,9 @@ async fn assert_final_sse_after_hints(filter: &PolicyFilter) {
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+     for early in &mut early_heads {
+         early.status = http::StatusCode::EARLY_HINTS;
+         ctx.response_header = Some(early);
+@@ -9416,7 +9424,9 @@ async fn assert_upgrade_keeps_existing_hook_behavior(filter: &PolicyFilter) {
+     let req = request_for_alice();
+     let mut upgrade_ctx = make_filter_context(&req);
+     admit_inference(filter, &mut upgrade_ctx).await;
+-    upgrade_ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    upgrade_ctx.extensions.insert(host_context);
+     let mut upgrade = sse_response(http::StatusCode::SWITCHING_PROTOCOLS);
+     upgrade_ctx.response_header = Some(&mut upgrade);
+     assert!(matches!(
+@@ -9487,10 +9497,10 @@ async fn metadata_only_response_context_runs_through_ppe_without_buffering_sse()
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::new(HashMap::from([(
+-        "quota_input".to_owned(),
+-        json!({"tokens": 42}),
+-    )])));
++    let mut host_context =
++        PolicyResponseContext::new(HashMap::from([("quota_input".to_owned(), json!({"tokens": 42}))]));
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response.status = http::StatusCode::TOO_MANY_REQUESTS;
+@@ -9547,7 +9557,9 @@ async fn pingora_zero_length_response_dispatches_metadata_policy_on_headers_once
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response
+@@ -9586,7 +9598,9 @@ async fn hyper_no_content_response_dispatches_metadata_policy_on_headers() {
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response.status = http::StatusCode::NO_CONTENT;
+@@ -9622,7 +9636,9 @@ async fn metadata_only_rules_read_response_status_and_headers() {
+         let req = request_for_alice();
+         let mut ctx = make_filter_context(&req);
+         admit_inference(&filter, &mut ctx).await;
+-        ctx.extensions.insert(PolicyResponseContext::default());
++        let mut host_context = PolicyResponseContext::default();
++        host_context.enable_metadata_response_policy();
++        ctx.extensions.insert(host_context);
+ 
+         let mut response = crate::test_utils::make_response();
+         response.status = status;
+@@ -9712,7 +9728,9 @@ async fn metadata_only_response_denial_is_published_without_rewriting_the_body()
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::default());
++    let mut host_context = PolicyResponseContext::default();
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response
+@@ -9768,10 +9786,10 @@ async fn read_only_non_streamed_response_publishes_metadata_policy_output() {
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::new(HashMap::from([(
+-        "quota_input".to_owned(),
+-        json!({"tokens": 7}),
+-    )])));
++    let mut host_context =
++        PolicyResponseContext::new(HashMap::from([("quota_input".to_owned(), json!({"tokens": 7}))]));
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response
+@@ -9797,6 +9815,37 @@ async fn read_only_non_streamed_response_publishes_metadata_policy_output() {
+     );
+ }
+ 
++#[tokio::test(flavor = "multi_thread")]
++async fn read_only_metering_context_does_not_opt_in_to_response_policy() {
++    let (_dir, path) = write_llm_response_context_config(false);
++    let filter = build_filter(path);
++    let req = request_for_alice();
++    let mut ctx = make_filter_context(&req);
++    admit_inference(&filter, &mut ctx).await;
++    let mut metering_context = PolicyResponseContext::default();
++    metering_context.set_authoritative_token_usage(None);
++    ctx.extensions.insert(metering_context);
++
++    let mut response = crate::test_utils::make_response();
++    response
++        .headers
++        .insert("content-type", HeaderValue::from_static("application/json"));
++    ctx.response_header = Some(&mut response);
++    let original = bytes::Bytes::from_static(b"{\"usage\":{\"prompt_tokens\":7}}");
++    let mut body = Some(original.clone());
++    let action = filter
++        .on_response_body(&mut ctx, &mut body, true)
++        .await
++        .expect("read-only accounting response phase ran");
++
++    assert!(matches!(action, FilterAction::Continue));
++    assert_eq!(body, Some(original), "read-only response bytes stay untouched");
++    assert!(
++        ctx.extensions.get::<PolicyResponseOutput>().is_none(),
++        "authoritative usage alone must not dispatch metadata-only cmf.llm_output"
++    );
++}
++
+ #[tokio::test(flavor = "multi_thread")]
+ async fn content_only_response_policy_preserves_host_context_without_dispatch() {
+     let (_dir, path) = write_llm_post_config();
+@@ -9804,10 +9853,10 @@ async fn content_only_response_policy_preserves_host_context_without_dispatch()
+     let req = request_for_alice();
+     let mut ctx = make_filter_context(&req);
+     admit_inference(&filter, &mut ctx).await;
+-    ctx.extensions.insert(PolicyResponseContext::new(HashMap::from([(
+-        "quota_input".to_owned(),
+-        json!({"tokens": 11}),
+-    )])));
++    let mut host_context =
++        PolicyResponseContext::new(HashMap::from([("quota_input".to_owned(), json!({"tokens": 11}))]));
++    host_context.enable_metadata_response_policy();
++    ctx.extensions.insert(host_context);
+ 
+     let mut response = crate::test_utils::make_response();
+     response
+@@ -10022,8 +10071,17 @@ async fn host_response_context_does_not_release_unreadable_completions() {
+         ("application/json", malformed.as_slice()),
+     ] {
+         let response = response_with_content_type(content_type);
+-        let result =
+-            evaluate_inference_response(&filter, response, upstream, Some(PolicyResponseContext::default())).await;
++        let result = evaluate_inference_response(
++            &filter,
++            response,
++            upstream,
++            Some({
++                let mut context = PolicyResponseContext::default();
++                context.enable_metadata_response_policy();
++                context
++            }),
++        )
++        .await;
+         let served = result.body.expect("body hook ran");
+         assert!(
+             !served.windows(8).any(|part| part == b"SENTINEL"),
+@@ -10072,7 +10130,9 @@ async fn metadata_only_output_policy_does_not_withhold_ndjson() {
+     let (_dir, path) = write_llm_metadata_only_config(false);
+     let filter = build_read_write_filter(path);
+     let upstream = UNDECLARED_NDJSON_RESPONSE.as_bytes();
+-    for host in [None, Some(PolicyResponseContext::default())] {
++    let mut metadata_context = PolicyResponseContext::default();
++    metadata_context.enable_metadata_response_policy();
++    for host in [None, Some(metadata_context)] {
+         let hosted = host.is_some();
+         let response = response_with_content_type("application/x-ndjson");
+         let result = evaluate_inference_response(&filter, response, upstream, host).await;

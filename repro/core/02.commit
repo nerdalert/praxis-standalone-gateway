@@ -1,0 +1,12 @@
+tree 2e45d5b991837dec92a168110bcb4481e5afe235
+parent ca244c7f28f74519e1b4bc112028fc8529fa1a05
+author Brent Salisbury <bsalisbu@redhat.com> 1798435935 +0000
+committer Brent Salisbury <bsalisbu@redhat.com> 1798435935 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgPhRmr/GP7yBxpoSoi0Bsn3glJW
+ qXxMlPCj0TQtFL8cgAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+ AAAAQI+v2cLXt4VZ41/lwlBdXQij6z0ZWzjl2a1Gh1B60wrcVPjalmLO4anGJa4GQXnefH
+ G8HvI04X5JQW6ypbh3AQI=
+ -----END SSH SIGNATURE-----
+
+fix(policy): honor authoritative metering usage

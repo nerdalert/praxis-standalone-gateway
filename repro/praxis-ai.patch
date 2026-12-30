@@ -1,0 +1,1173 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 7d075e9b..47caea5a 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2,17 +2,6 @@
+ # It is not intended for manual editing.
+ version = 4
+ 
+-[[package]]
+-name = "ahash"
+-version = "0.7.9"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ae442e79f0396cdfccee3e4380cc8d4a9fabbd23dc4a25e1bcc7f960693104ed"
+-dependencies = [
+- "getrandom 0.2.17",
+- "once_cell",
+- "version_check",
+-]
+-
+ [[package]]
+ name = "ahash"
+ version = "0.8.12"
+@@ -1824,7 +1813,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+ dependencies = [
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -1975,7 +1964,7 @@ version = "0.5.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cf5efcf77a4da27927d3ab0509dec5b0954bb3bc59da5a1de9e52642ebd4cdf9"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "num_cpus",
+  "parking_lot 0.12.5",
+  "seize",
+@@ -2031,7 +2020,7 @@ checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
+ dependencies = [
+  "io-lifetimes 2.0.4",
+  "rustix",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -2372,9 +2361,6 @@ name = "hashbrown"
+ version = "0.12.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
+-dependencies = [
+- "ahash 0.7.9",
+-]
+ 
+ [[package]]
+ name = "hashbrown"
+@@ -2388,6 +2374,8 @@ version = "0.15.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+ dependencies = [
++ "allocator-api2",
++ "equivalent",
+  "foldhash 0.1.5",
+ ]
+ 
+@@ -2795,7 +2783,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
+ dependencies = [
+  "io-lifetimes 3.0.2",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3020,7 +3008,7 @@ version = "0.64.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c6721332ada72b7f5856796590e1b2f99983663135c59dd8e151989f4d7ecdb3"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "bytecount",
+  "data-encoding",
+  "email_address",
+@@ -3058,7 +3046,7 @@ version = "0.64.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "74afb691bf8e8dbd9b4aba7734be50012862ac330497c0d77df58509d48963db"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "bytecount",
+  "getrandom 0.3.4",
+  "memchr",
+@@ -3203,6 +3191,26 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "limitador"
++version = "0.16.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e7be4a2ddbfd7c451889714066e2b5ccb8d5fefe1a8fdca082129bb536d6323"
++dependencies = [
++ "async-trait",
++ "cel",
++ "cfg-if",
++ "dashmap",
++ "metrics 0.24.6",
++ "moka",
++ "postcard",
++ "serde",
++ "serde_json",
++ "tonic-build 0.12.3",
++ "tracing",
++ "uuid",
++]
++
+ [[package]]
+ name = "linked-hash-map"
+ version = "0.5.6"
+@@ -3444,6 +3452,16 @@ dependencies = [
+  "autocfg",
+ ]
+ 
++[[package]]
++name = "metrics"
++version = "0.24.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "89550ee9f79e88fef3119de263694973a8adb26c21d75322164fb8c493039fe2"
++dependencies = [
++ "portable-atomic",
++ "rapidhash",
++]
++
+ [[package]]
+ name = "metrics"
+ version = "0.25.1"
+@@ -3463,7 +3481,7 @@ dependencies = [
+  "base64 0.23.1",
+  "evmap",
+  "indexmap 2.14.2",
+- "metrics",
++ "metrics 0.25.1",
+  "metrics-util",
+  "quanta",
+  "thiserror 2.0.21",
+@@ -3479,7 +3497,7 @@ dependencies = [
+  "hashbrown 0.17.1",
+  "indexmap 2.14.2",
+  "loom",
+- "metrics",
++ "metrics 0.25.1",
+  "ordered-float",
+  "quanta",
+  "rand 0.10.5",
+@@ -3706,7 +3724,7 @@ version = "0.50.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3958,7 +3976,7 @@ dependencies = [
+  "opentelemetry-http",
+  "opentelemetry-proto",
+  "opentelemetry_sdk",
+- "prost",
++ "prost 0.14.6",
+  "reqwest",
+  "thiserror 2.0.21",
+  "tokio",
+@@ -3974,7 +3992,7 @@ checksum = "d576f5dddc3299341bcd85a04be17b2564844c0c9563214f02d85f2524d1afae"
+ dependencies = [
+  "opentelemetry",
+  "opentelemetry_sdk",
+- "prost",
++ "prost 0.14.6",
+  "tonic",
+  "tonic-prost",
+ ]
+@@ -4272,7 +4290,7 @@ dependencies = [
+  "http",
+  "humantime-serde",
+  "jsonschema",
+- "metrics",
++ "metrics 0.25.1",
+  "metrics-util",
+  "notify",
+  "object_store",
+@@ -4344,7 +4362,7 @@ dependencies = [
+  "futures",
+  "http",
+  "llm-d-sc",
+- "metrics",
++ "metrics 0.25.1",
+  "metrics-util",
+  "notify",
+  "openssl",
+@@ -4390,9 +4408,9 @@ dependencies = [
+  "http",
+  "praxis-proxy-core",
+  "praxis-proxy-filter",
+- "prost",
+- "prost-build",
+- "prost-types",
++ "prost 0.14.6",
++ "prost-build 0.14.6",
++ "prost-types 0.14.6",
+  "prost-wkt-types",
+  "protox 0.10.0",
+  "serde",
+@@ -4419,7 +4437,7 @@ dependencies = [
+  "clap",
+  "futures",
+  "http",
+- "metrics",
++ "metrics 0.25.1",
+  "nix 0.32.0",
+  "notify",
+  "percent-encoding",
+@@ -4494,34 +4512,36 @@ dependencies = [
+ 
+ [[package]]
+ name = "praxis-policy"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9c395aa68e4c08d20f5c17f83c925d3d347d2688bd1c9daa7792f78536dd55a9"
++checksum = "f3413e1a58de12a7714b5192a176105294e1a60bdeb0f8c5749b3d2a48e44883"
+ dependencies = [
+  "praxis-policy-apl-cmf",
+  "praxis-policy-apl-core",
+  "praxis-policy-apl-runtime",
+  "praxis-policy-builtins",
+  "praxis-policy-core",
++ "tracing",
+ ]
+ 
+ [[package]]
+ name = "praxis-policy-apl-cmf"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4c2b39d4d69c868d80c07dc6c318bbc2026ec58aa1dfe5a58a8f2e131a7395fe"
++checksum = "d4eaddbb3635b1c9032de6d8319f48089050313394a9538747465fac53a050e3"
+ dependencies = [
+  "chrono",
+  "praxis-policy-apl-core",
+  "praxis-policy-core",
+  "serde_json",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+ name = "praxis-policy-apl-core"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "dd34d73e185bf6079ac62d1b271d8896264002d84fa1dc475a3bd026823f0716"
++checksum = "2c66ab6446d730f72718663d39fd3cd06bbb530d58fe6e9dbfdb8e3e0dfadbbf"
+ dependencies = [
+  "async-trait",
+  "futures",
+@@ -4536,9 +4556,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "praxis-policy-apl-runtime"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "88dcaea8f0c5ad8e23e0f10e24033b1b157eb368cfc0356f08844a9bfaa47b61"
++checksum = "985af3cba608014b72bf6731e4aad8566b8b6d56effb25029c385fbb6ccad1ea"
+ dependencies = [
+  "async-trait",
+  "chrono",
+@@ -4554,10 +4574,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "praxis-policy-builtins"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1f56971d755d6fd39fe91b82a15b3f407f458d9b34d64176971ea3c166511a28"
++checksum = "b4953e17aa5cbd4f138a94df0e3eaeb3b9e85a027f9a4eb6fe90e1be853a5457"
+ dependencies = [
++ "anyhow",
+  "arc-swap",
+  "async-trait",
+  "base64 0.23.1",
+@@ -4570,6 +4591,7 @@ dependencies = [
+  "hmac",
+  "http",
+  "jsonwebtoken",
++ "limitador",
+  "moka",
+  "praxis-policy-apl-cmf",
+  "praxis-policy-apl-core",
+@@ -4592,12 +4614,13 @@ dependencies = [
+ 
+ [[package]]
+ name = "praxis-policy-core"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1c19deb5c4b9624d60bd4b90be82c57e3f14f8c3a90fda85e1f30050c4593aa5"
++checksum = "c24a68db55af6c537e1fdb63ad36d749690335f56e086b426be8d581943403ec"
+ dependencies = [
+  "arc-swap",
+  "async-trait",
++ "base64 0.23.1",
+  "bytes",
+  "cap-std",
+  "chrono",
+@@ -4624,9 +4647,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "praxis-policy-orchestration"
+-version = "0.9.0"
++version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "82a2206d0f93330be6406800946a5e9fe6611b87fad332e40a88f9f667923ca4"
++checksum = "1cf6be2d9562fc17eb90850415da49134ddc187782ceeca322c817773094708f"
+ dependencies = [
+  "futures",
+  "tokio",
+@@ -4635,7 +4658,7 @@ dependencies = [
+ [[package]]
+ name = "praxis-proxy"
+ version = "0.9.0-beta"
+-source = "git+https://github.com/praxis-proxy/praxis?branch=main#d39fb2432442101b287df5b7ab09b00fb7d21842"
++source = "git+https://github.com/praxis-proxy/praxis?rev=344eef55c7f9b236d2fb003ad3c4cbf9f1436194#344eef55c7f9b236d2fb003ad3c4cbf9f1436194"
+ dependencies = [
+  "cargo_metadata",
+  "clap",
+@@ -4656,7 +4679,7 @@ dependencies = [
+ [[package]]
+ name = "praxis-proxy-core"
+ version = "0.9.0-beta"
+-source = "git+https://github.com/praxis-proxy/praxis?branch=main#d39fb2432442101b287df5b7ab09b00fb7d21842"
++source = "git+https://github.com/praxis-proxy/praxis?rev=344eef55c7f9b236d2fb003ad3c4cbf9f1436194#344eef55c7f9b236d2fb003ad3c4cbf9f1436194"
+ dependencies = [
+  "async-trait",
+  "bytes",
+@@ -4667,7 +4690,7 @@ dependencies = [
+  "http-body-util",
+  "hyper",
+  "hyper-util",
+- "metrics",
++ "metrics 0.25.1",
+  "opentelemetry",
+  "opentelemetry-otlp",
+  "opentelemetry_sdk",
+@@ -4694,7 +4717,7 @@ dependencies = [
+ [[package]]
+ name = "praxis-proxy-filter"
+ version = "0.9.0-beta"
+-source = "git+https://github.com/praxis-proxy/praxis?branch=main#d39fb2432442101b287df5b7ab09b00fb7d21842"
++source = "git+https://github.com/praxis-proxy/praxis?rev=344eef55c7f9b236d2fb003ad3c4cbf9f1436194#344eef55c7f9b236d2fb003ad3c4cbf9f1436194"
+ dependencies = [
+  "arc-swap",
+  "async-trait",
+@@ -4704,7 +4727,7 @@ dependencies = [
+  "dashmap",
+  "http",
+  "http-body",
+- "metrics",
++ "metrics 0.25.1",
+  "notify",
+  "openssl",
+  "opentelemetry",
+@@ -4733,7 +4756,7 @@ dependencies = [
+ [[package]]
+ name = "praxis-proxy-protocol"
+ version = "0.9.0-beta"
+-source = "git+https://github.com/praxis-proxy/praxis?branch=main#d39fb2432442101b287df5b7ab09b00fb7d21842"
++source = "git+https://github.com/praxis-proxy/praxis?rev=344eef55c7f9b236d2fb003ad3c4cbf9f1436194#344eef55c7f9b236d2fb003ad3c4cbf9f1436194"
+ dependencies = [
+  "arc-swap",
+  "async-trait",
+@@ -4742,7 +4765,7 @@ dependencies = [
+  "futures",
+  "h2",
+  "http",
+- "metrics",
++ "metrics 0.25.1",
+  "metrics-exporter-prometheus",
+  "openssl",
+  "opentelemetry",
+@@ -4766,7 +4789,7 @@ dependencies = [
+ [[package]]
+ name = "praxis-proxy-tls"
+ version = "0.9.0-beta"
+-source = "git+https://github.com/praxis-proxy/praxis?branch=main#d39fb2432442101b287df5b7ab09b00fb7d21842"
++source = "git+https://github.com/praxis-proxy/praxis?rev=344eef55c7f9b236d2fb003ad3c4cbf9f1436194#344eef55c7f9b236d2fb003ad3c4cbf9f1436194"
+ dependencies = [
+  "arc-swap",
+  "notify",
+@@ -4795,7 +4818,7 @@ dependencies = [
+  "http-body-util",
+  "hyper",
+  "hyper-util",
+- "metrics",
++ "metrics 0.25.1",
+  "nix 0.32.0",
+  "openssl",
+  "praxis-ai-apis",
+@@ -4950,6 +4973,16 @@ dependencies = [
+  "yansi",
+ ]
+ 
++[[package]]
++name = "prost"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2796faa41db3ec313a31f7624d9286acf277b52de526150b7e69f3debf891ee5"
++dependencies = [
++ "bytes",
++ "prost-derive 0.13.5",
++]
++
+ [[package]]
+ name = "prost"
+ version = "0.14.6"
+@@ -4957,7 +4990,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+ dependencies = [
+  "bytes",
+- "prost-derive",
++ "prost-derive 0.14.6",
++]
++
++[[package]]
++name = "prost-build"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "be769465445e8c1474e9c5dac2018218498557af32d9ed057325ec9a41ae81bf"
++dependencies = [
++ "heck 0.5.0",
++ "itertools 0.13.0",
++ "log",
++ "multimap",
++ "once_cell",
++ "petgraph 0.7.1",
++ "prettyplease 0.2.37",
++ "prost 0.13.5",
++ "prost-types 0.13.5",
++ "regex",
++ "syn 2.0.119",
++ "tempfile",
+ ]
+ 
+ [[package]]
+@@ -4966,14 +5019,14 @@ version = "0.14.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
+ dependencies = [
+- "heck 0.4.1",
+- "itertools 0.15.0",
++ "heck 0.5.0",
++ "itertools 0.13.0",
+  "log",
+  "multimap",
+  "petgraph 0.8.3",
+  "prettyplease 0.3.0",
+- "prost",
+- "prost-types",
++ "prost 0.14.6",
++ "prost-types 0.14.6",
+  "pulldown-cmark",
+  "pulldown-cmark-to-cmark",
+  "regex",
+@@ -4981,6 +5034,19 @@ dependencies = [
+  "tempfile",
+ ]
+ 
++[[package]]
++name = "prost-derive"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8a56d757972c98b346a9b766e3f02746cde6dd1cd1d1d563472929fdd74bec4d"
++dependencies = [
++ "anyhow",
++ "itertools 0.13.0",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "prost-derive"
+ version = "0.14.6"
+@@ -4988,7 +5054,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+ dependencies = [
+  "anyhow",
+- "itertools 0.15.0",
++ "itertools 0.13.0",
+  "proc-macro2",
+  "quote",
+  "syn 2.0.119",
+@@ -5002,8 +5068,17 @@ checksum = "01b80ea363c31af2de2b92e3c07ed1156628f7838c4afb4df75ee78a37fedbd1"
+ dependencies = [
+  "logos 0.16.1",
+  "miette",
+- "prost",
+- "prost-types",
++ "prost 0.14.6",
++ "prost-types 0.14.6",
++]
++
++[[package]]
++name = "prost-types"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "52c2c1bf36ddb1a1c396b3601a3cec27c2462e45f07c386894ec3ccf5332bd16"
++dependencies = [
++ "prost 0.13.5",
+ ]
+ 
+ [[package]]
+@@ -5012,7 +5087,7 @@ version = "0.14.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
+ dependencies = [
+- "prost",
++ "prost 0.14.6",
+ ]
+ 
+ [[package]]
+@@ -5023,7 +5098,7 @@ checksum = "4bf89e78de037257a7be0177e894311c31bf7f0a02b752e74f402a5b324cc0fc"
+ dependencies = [
+  "chrono",
+  "inventory",
+- "prost",
++ "prost 0.14.6",
+  "serde",
+  "serde_derive",
+  "serde_json",
+@@ -5036,10 +5111,10 @@ version = "0.7.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cb5cd191fad9142d096efc97c64715db73db4adb60c38ebdf22f5b54cd6ea712"
+ dependencies = [
+- "heck 0.4.1",
+- "prost",
+- "prost-build",
+- "prost-types",
++ "heck 0.5.0",
++ "prost 0.14.6",
++ "prost-build 0.14.6",
++ "prost-types 0.14.6",
+  "quote",
+ ]
+ 
+@@ -5050,9 +5125,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9c46d9cbfee659aaabc63e8ab7d88e4814c2ad6eacdc09b404244ce3c7fbcdfc"
+ dependencies = [
+  "chrono",
+- "prost",
+- "prost-build",
+- "prost-types",
++ "prost 0.14.6",
++ "prost-build 0.14.6",
++ "prost-types 0.14.6",
+  "prost-wkt",
+  "prost-wkt-build",
+  "protox 0.9.1",
+@@ -5070,9 +5145,9 @@ checksum = "4f25a07a73c6717f0b9bbbd685918f5df9815f7efba450b83d9c9dea41f0e3a1"
+ dependencies = [
+  "bytes",
+  "miette",
+- "prost",
++ "prost 0.14.6",
+  "prost-reflect",
+- "prost-types",
++ "prost-types 0.14.6",
+  "protox-parse 0.9.0",
+  "thiserror 2.0.21",
+ ]
+@@ -5085,9 +5160,9 @@ checksum = "f43240d7f22cf77d1625885e547acf874dd63cd2790f29f4a38e86256f41996f"
+ dependencies = [
+  "bytes",
+  "miette",
+- "prost",
++ "prost 0.14.6",
+  "prost-reflect",
+- "prost-types",
++ "prost-types 0.14.6",
+  "protox-parse 0.10.0",
+  "thiserror 2.0.21",
+ ]
+@@ -5100,7 +5175,7 @@ checksum = "072eee358134396a4643dff81cfff1c255c9fbd3fb296be14bdb6a26f9156366"
+ dependencies = [
+  "logos 0.15.1",
+  "miette",
+- "prost-types",
++ "prost-types 0.14.6",
+  "thiserror 2.0.21",
+ ]
+ 
+@@ -5112,7 +5187,7 @@ checksum = "34efee6fad0cf6d71642d20a66bfe0c281919c9577e7c66d20360dfcb7549272"
+ dependencies = [
+  "logos 0.16.1",
+  "miette",
+- "prost-types",
++ "prost-types 0.14.6",
+  "thiserror 2.0.21",
+ ]
+ 
+@@ -5198,7 +5273,7 @@ version = "0.11.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a846a0ab5b483914551ecfab7922da86909cda6c3f76648789434912d32acf38"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "arrayvec 0.7.8",
+  "async-trait",
+  "blake2",
+@@ -5234,7 +5309,7 @@ version = "0.11.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3d31d0e7c6cc1e59bf60d56bb18a3852aab815a1cb4def6b4580a33b64d4541f"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "async-trait",
+  "brotli",
+  "bstr",
+@@ -5321,11 +5396,11 @@ version = "0.11.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "60550ff682553ac8aa53d4d7e2f9589714a5f21e593386d00213a211d195bc87"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "arrayvec 0.7.8",
+  "async-channel",
+  "flurry",
+- "hashbrown 0.12.3",
++ "hashbrown 0.15.5",
+  "log",
+  "parking_lot 0.13.0",
+  "rand 0.10.5",
+@@ -5659,7 +5734,7 @@ version = "0.64.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "eaa17476671ba3b2a03813bd53e8bc71bfa749a617abf5ab6f7fbdbbd6bbae63"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "fluent-uri",
+  "getrandom 0.3.4",
+  "hashbrown 0.17.1",
+@@ -5899,7 +5974,7 @@ dependencies = [
+  "errno",
+  "libc",
+  "linux-raw-sys",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -5987,7 +6062,7 @@ dependencies = [
+  "security-framework 3.7.0",
+  "security-framework-sys",
+  "webpki-root-certs",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -6902,7 +6977,7 @@ dependencies = [
+  "getrandom 0.4.3",
+  "once_cell",
+  "rustix",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -6911,7 +6986,7 @@ version = "1.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -7067,7 +7142,7 @@ name = "tokenizers"
+ version = "0.23.2"
+ source = "git+https://github.com/abdallahsamabd/tokenizers?rev=32a1ba1edba73433952cefbd2e1b679cb36a044a#32a1ba1edba73433952cefbd2e1b679cb36a044a"
+ dependencies = [
+- "ahash 0.8.12",
++ "ahash",
+  "compact_str",
+  "daachorse",
+  "dary_heap",
+@@ -7304,6 +7379,20 @@ dependencies = [
+  "tracing",
+ ]
+ 
++[[package]]
++name = "tonic-build"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9557ce109ea773b399c9b9e5dca39294110b74f1f342cb347a80d1fce8c26a11"
++dependencies = [
++ "prettyplease 0.2.37",
++ "proc-macro2",
++ "prost-build 0.13.5",
++ "prost-types 0.13.5",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "tonic-build"
+ version = "0.14.9"
+@@ -7323,7 +7412,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "eba464054e2226f182a34489b8b079bf4c6e3e7ab5fd7fc30e024f24aa92a484"
+ dependencies = [
+  "bytes",
+- "prost",
++ "prost 0.14.6",
+  "tonic",
+ ]
+ 
+@@ -7335,12 +7424,12 @@ checksum = "2ea216ddc448e08e7839ab09e20e60b06b6a1c32745ccb212c0ebd161c199f1b"
+ dependencies = [
+  "prettyplease 0.2.37",
+  "proc-macro2",
+- "prost-build",
+- "prost-types",
++ "prost-build 0.14.6",
++ "prost-types 0.14.6",
+  "quote",
+  "syn 2.0.119",
+  "tempfile",
+- "tonic-build",
++ "tonic-build 0.14.9",
+ ]
+ 
+ [[package]]
+@@ -7349,8 +7438,8 @@ version = "0.14.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ccbb6c31deb8e99dcdf87df19c5289b7838a600da74a8224baa671e52fe7c5ad"
+ dependencies = [
+- "prost",
+- "prost-types",
++ "prost 0.14.6",
++ "prost-types 0.14.6",
+  "tonic",
+ ]
+ 
+@@ -8008,7 +8097,7 @@ version = "0.1.11"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -8192,7 +8281,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
+ dependencies = [
+  "bitflags 2.13.2",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+diff --git a/Cargo.toml b/Cargo.toml
+index fa4bb28c..dce9a81a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -128,12 +128,12 @@ zstd = "0.14.0"
+ # Policy Engine) and the pure-Rust cryptography its plugins carry; praxis-ai
+ # forwards that engine through its own `policy-engine` feature instead, on by
+ # default and off in the FIPS build (see FIPS_FEATURES in the Makefile).
+-praxis-core = { git = "https://github.com/praxis-proxy/praxis", branch = "main", package = "praxis-proxy-core" }
+-praxis-filter = { git = "https://github.com/praxis-proxy/praxis", branch = "main", package = "praxis-proxy-filter", default-features = false, features = ["basic-auth-filter"] }
+-praxis-protocol = { git = "https://github.com/praxis-proxy/praxis", branch = "main", package = "praxis-proxy-protocol" }
+-praxis-tls = { git = "https://github.com/praxis-proxy/praxis", branch = "main", package = "praxis-proxy-tls" }
+-praxis = { git = "https://github.com/praxis-proxy/praxis", branch = "main", package = "praxis-proxy", default-features = false, features = ["config-reload", "admin-api", "pingora"] }
+-ppe = { version = "0.9.0", package = "praxis-policy", default-features = false }
++praxis-core = { git = "https://github.com/praxis-proxy/praxis", rev = "344eef55c7f9b236d2fb003ad3c4cbf9f1436194", package = "praxis-proxy-core" }
++praxis-filter = { git = "https://github.com/praxis-proxy/praxis", rev = "344eef55c7f9b236d2fb003ad3c4cbf9f1436194", package = "praxis-proxy-filter", default-features = false, features = ["basic-auth-filter"] }
++praxis-protocol = { git = "https://github.com/praxis-proxy/praxis", rev = "344eef55c7f9b236d2fb003ad3c4cbf9f1436194", package = "praxis-proxy-protocol" }
++praxis-tls = { git = "https://github.com/praxis-proxy/praxis", rev = "344eef55c7f9b236d2fb003ad3c4cbf9f1436194", package = "praxis-proxy-tls" }
++praxis = { git = "https://github.com/praxis-proxy/praxis", rev = "344eef55c7f9b236d2fb003ad3c4cbf9f1436194", package = "praxis-proxy", default-features = false, features = ["config-reload", "admin-api", "pingora"] }
++ppe = { version = "0.10.0", package = "praxis-policy", default-features = false }
+ praxis-test-utils = { path = "tests/utils", default-features = false }
+ 
+ # AI-owned llm-d ext_proc compatibility layer
+diff --git a/docs/filters/control/token_quota.md b/docs/filters/control/token_quota.md
+index c53430a1..70bb05da 100644
+--- a/docs/filters/control/token_quota.md
++++ b/docs/filters/control/token_quota.md
+@@ -65,8 +65,10 @@ Declare the proxy chain in this request order:
+ ```
+ 
+ Response hooks run in reverse: `token_count -> policy/PPE -> consumers`.
+-Metadata-only policy works for JSON and streamed responses without showing
+-response content to the quota plugin. `token_count` processes SSE
++When `token-quota-filter` is compiled, `token_count` explicitly opts this
++quota path into metadata-only `cmf.llm_output` evaluation as it publishes the
++quota input. Ordinary Policy token-usage reporting does not enable response
++policy. The quota plugin sees no response content. `token_count` processes SSE
+ incrementally but buffers non-streaming JSON up to `max_body_bytes` (1 MiB by
+ default). A larger JSON response produces `usage_overflow`, and the limiter
+ keeps its reservation estimate instead of charging actual usage.
+diff --git a/docs/filters/observability/token_count.md b/docs/filters/observability/token_count.md
+index b5b018a5..9543eb15 100644
+--- a/docs/filters/observability/token_count.md
++++ b/docs/filters/observability/token_count.md
+@@ -9,7 +9,7 @@ Extracts token usage from AI inference responses and writes unified counts to [`
+ 
+ Supports both streaming (SSE) and non-streaming (JSON) responses across five providers (OpenAI, Anthropic, Google, Bedrock Converse, Azure), plus a header-only extraction path for Bedrock `InvokeModel`.
+ 
+-When the `policy-token-accounting` feature is enabled with Policy's `ratelimit.llm_output` hook, declare Policy before the matching `token_count` filter. Response callbacks run in reverse chain order, so token counting must opt in to streamed reporting at the response head and publish trusted usage before Policy handles the clean-EOF report.
++When the `policy-token-accounting` feature is enabled with Policy's `ratelimit.llm_output` hook, declare Policy before the matching `token_count` filter. Response callbacks run in reverse chain order, so token counting must opt in to streamed reporting at the response head and publish trusted usage before Policy handles the clean-EOF report. Policy charges complete, representable, nonzero provider usage as reported. Its token limiter applies `missing_usage_charge` to absent or zero usage. At clean EOF, partial, overflowed, or unrepresentable usage is marked unavailable and uses that same configured charge. If transport ends before clean EOF, this filter does not publish a completed usage report, so the charge is unknown rather than inferred from partial bytes.
+ 
+ ## Configuration
+ 
+diff --git a/filters/src/token_quota.rs b/filters/src/token_quota.rs
+index 70f099db..4e371359 100644
+--- a/filters/src/token_quota.rs
++++ b/filters/src/token_quota.rs
+@@ -3,7 +3,7 @@
+ 
+ //! PPE host plugin for policy-selected weighted token quota.
+ 
+-use std::{collections::HashMap, sync::Arc};
++use std::sync::Arc;
+ 
+ use ppe::prelude::{
+     AnyHookHandler, CmfHook, Extensions, HookHandler, MessagePayload, Plugin, PluginConfig, PluginContext, PluginError,
+@@ -354,9 +354,9 @@ pub(crate) fn publish_policy_context(ctx: &mut HttpFilterContext<'_>) {
+         context: RouteContext::from_context(ctx),
+     };
+     if let Ok(value) = serde_json::to_value(input) {
+-        ctx.extensions
+-            .get_or_insert_with(PolicyResponseContext::default)
+-            .extend([(CUSTOM_KEY.to_owned(), value)]);
++        let context = ctx.extensions.get_or_insert_with(PolicyResponseContext::default);
++        context.extend([(CUSTOM_KEY.to_owned(), value)]);
++        context.enable_metadata_response_policy();
+     }
+ }
+ 
+diff --git a/filters/src/token_usage/count.rs b/filters/src/token_usage/count.rs
+index 43d4f730..681ad75a 100644
+--- a/filters/src/token_usage/count.rs
++++ b/filters/src/token_usage/count.rs
+@@ -92,6 +92,7 @@ struct TokenCountConfig {
+     /// greater than 0 and at most 64 MiB.
+     #[serde(default = "default_max_scratch_bytes")]
+     max_scratch_bytes: usize,
++
+ }
+ 
+ /// Default for [`TokenCountConfig::max_body_bytes`].
+@@ -232,7 +233,13 @@ fn take_json_capture(ctx: &mut HttpFilterContext<'_>) -> Vec<u8> {
+ /// `ratelimit.llm_output` hook, declare Policy before the matching
+ /// `token_count` filter. Response callbacks run in reverse chain order, so
+ /// token counting must opt in to streamed reporting at the response head and
+-/// publish trusted usage before Policy handles the clean-EOF report.
++/// publish trusted usage before Policy handles the clean-EOF report. Policy
++/// charges complete, representable, nonzero provider usage as reported. Its
++/// token limiter applies `missing_usage_charge` to absent or zero usage. At
++/// clean EOF, partial, overflowed, or unrepresentable usage is marked
++/// unavailable and uses that same configured charge. If transport ends
++/// before clean EOF, this filter does not publish a completed usage report,
++/// so the charge is unknown rather than inferred from partial bytes.
+ ///
+ /// # YAML
+ ///
+@@ -255,6 +262,7 @@ pub struct TokenCountFilter {
+ 
+     /// Maximum scratch bytes per SSE event before it is discarded.
+     max_scratch_bytes: usize,
++
+ }
+ 
+ impl TokenCountFilter {
+@@ -386,32 +394,41 @@ impl HttpFilter for TokenCountFilter {
+     }
+ }
+ 
+-/// Pass a complete, representable token_count result to Policy at clean EOF.
+-/// Missing, overflowed, or wider-than-u32 usage stays absent so Limitador uses
+-/// its configured `missing_usage_charge` rather than charging a partial value.
++/// Pass complete, representable usage to Policy at clean EOF. Missing,
++/// partial, overflowed, or wider-than-u32 usage is explicitly unavailable so
++/// Policy uses `missing_usage_charge` instead of parsing a partial body count.
+ #[cfg(feature = "policy-token-accounting")]
+ fn publish_policy_completion_usage(ctx: &mut HttpFilterContext<'_>, usage: TokenUsage) {
+-    let Ok(input_tokens) = u32::try_from(usage.input_tokens()) else {
+-        return;
+-    };
+-    let Ok(output_tokens) = u32::try_from(usage.output_tokens()) else {
+-        return;
+-    };
+-    let Ok(total_tokens) = u32::try_from(usage.total_tokens()) else {
++    let Some(policy_usage) = to_policy_token_usage(usage) else {
++        mark_policy_usage_unavailable(ctx);
+         return;
+     };
+ 
++    let context = ctx.extensions.get_or_insert_with(PolicyResponseContext::default);
++    context.set_completion(CompletionExtension {
++        tokens: Some(policy_usage.clone()),
++        ..CompletionExtension::default()
++    });
++    context.set_authoritative_token_usage(Some(policy_usage));
++}
++
++/// Convert the provider usage to Policy's representable token type.
++#[cfg(feature = "policy-token-accounting")]
++fn to_policy_token_usage(usage: TokenUsage) -> Option<PolicyTokenUsage> {
++    Some(PolicyTokenUsage {
++        input_tokens: u32::try_from(usage.input_tokens()).ok()?,
++        output_tokens: u32::try_from(usage.output_tokens()).ok()?,
++        total_tokens: u32::try_from(usage.total_tokens()).ok()?,
++        ..PolicyTokenUsage::default()
++    })
++}
++
++/// Mark a completed capture unavailable so Policy cannot infer partial usage.
++#[cfg(feature = "policy-token-accounting")]
++fn mark_policy_usage_unavailable(ctx: &mut HttpFilterContext<'_>) {
+     ctx.extensions
+         .get_or_insert_with(PolicyResponseContext::default)
+-        .set_completion(CompletionExtension {
+-            tokens: Some(PolicyTokenUsage {
+-                input_tokens,
+-                output_tokens,
+-                total_tokens,
+-                ..PolicyTokenUsage::default()
+-            }),
+-            ..CompletionExtension::default()
+-        });
++        .set_authoritative_token_usage(None);
+ }
+ 
+ /// Publish final usage into the trusted metadata-only PPE response context.
+@@ -480,6 +497,11 @@ fn handle_json_body(
+     provider: ProviderKind,
+     max_body_bytes: usize,
+ ) {
++    #[cfg(feature = "policy-token-accounting")]
++    if end_of_stream {
++        mark_policy_usage_unavailable(ctx);
++    }
++
+     match (ctx.response_body_mode, end_of_stream, body.as_deref()) {
+         // A buffered chain hands filters each raw chunk while it accumulates and
+         // then re-delivers the frozen whole buffer at end-of-stream, so that body
+@@ -757,6 +779,9 @@ fn merge_reported_count(accumulated: &mut Option<u64>, reported: Option<u64>, co
+ /// Recovered usage that arrived *after* an oversized event is treated as
+ /// authoritative and does not set overflow.
+ fn finalize_streaming_counts(ctx: &mut HttpFilterContext<'_>, counts: &StreamCounts, dropped_tail: bool) {
++    #[cfg(feature = "policy-token-accounting")]
++    mark_policy_usage_unavailable(ctx);
++
+     let has_accumulated = counts.input.is_some() || counts.output.is_some();
+ 
+     if dropped_tail {
+diff --git a/filters/src/token_usage/count/tests.rs b/filters/src/token_usage/count/tests.rs
+index c553130c..841a8ea3 100644
+--- a/filters/src/token_usage/count/tests.rs
++++ b/filters/src/token_usage/count/tests.rs
+@@ -11,6 +11,40 @@ use praxis_filter::{FilterAction, HttpFilter as _, Request, Response};
+ 
+ use super::*;
+ 
++#[cfg(feature = "policy-token-accounting")]
++fn authoritative_usage(ctx: &HttpFilterContext<'_>) -> Option<Option<(u32, u32, u32)>> {
++    ctx.extensions
++        .get::<PolicyResponseContext>()
++        .and_then(PolicyResponseContext::authoritative_token_usage)
++        .map(|usage| usage.map(|usage| (usage.input_tokens, usage.output_tokens, usage.total_tokens)))
++}
++
++#[cfg(feature = "policy-token-accounting")]
++async fn capture_authoritative_usage(
++    provider: ProviderKind,
++    content_type: &str,
++    body: &[u8],
++    capture_limit: usize,
++) -> Option<Option<(u32, u32, u32)>> {
++    let mut filter = make_filter(provider);
++    if content_type.eq_ignore_ascii_case("application/json") {
++        filter.max_body_bytes = capture_limit;
++    } else {
++        filter.max_scratch_bytes = capture_limit;
++    }
++
++    let req = crate::test_utils::make_request(http::Method::POST, "/v1/chat/completions");
++    let mut ctx = make_ctx(&req);
++    let mut response = make_response_with_content_type(content_type);
++    ctx.response_header = Some(&mut response);
++    let _response_action = filter.on_response(&mut ctx).await.ok()?;
++    ctx.response_header = None;
++
++    let mut chunk = Some(Bytes::copy_from_slice(body));
++    let _body_action = filter.on_response_body(&mut ctx, &mut chunk, true).await.ok()?;
++    authoritative_usage(&ctx)
++}
++
+ // -----------------------------------------------------------------------------
+ // Config Parsing
+ // -----------------------------------------------------------------------------
+@@ -447,6 +481,11 @@ async fn policy_sse_usage_is_published_only_at_clean_eof() {
+         usage.map(|usage| (usage.input_tokens, usage.output_tokens, usage.total_tokens)),
+         Some((12, 8, 20))
+     );
++    assert_eq!(
++        authoritative_usage(&ctx),
++        Some(Some((12, 8, 20))),
++        "complete SSE usage is explicitly authoritative for Policy"
++    );
+ }
+ 
+ #[cfg(feature = "policy-token-accounting")]
+@@ -485,6 +524,11 @@ async fn policy_anthropic_input_only_stream_does_not_publish_completion() {
+             .is_none(),
+         "one-sided Anthropic usage must use Policy's missing-usage charge"
+     );
++    assert_eq!(
++        authoritative_usage(&ctx),
++        Some(None),
++        "partial stream counts must override any body inference with missing usage"
++    );
+ }
+ 
+ #[cfg(feature = "policy-token-accounting")]
+@@ -506,6 +550,11 @@ fn policy_usage_rejects_overflow_and_nonrepresentable_counts() {
+             .is_none(),
+         "partial counts from an overflowed capture are not charged"
+     );
++    assert_eq!(
++        authoritative_usage(&ctx),
++        Some(None),
++        "an overflowed terminal event explicitly marks Policy usage unavailable"
++    );
+ 
+     let mut ctx = make_ctx(&req);
+     publish_policy_completion_usage(
+@@ -519,6 +568,121 @@ fn policy_usage_rejects_overflow_and_nonrepresentable_counts() {
+             .is_none(),
+         "a count wider than Policy's u32 usage type remains unavailable"
+     );
++    assert_eq!(
++        authoritative_usage(&ctx),
++        Some(None),
++        "unrepresentable provider usage explicitly applies the missing-usage policy"
++    );
++}
++
++#[cfg(feature = "policy-token-accounting")]
++#[tokio::test]
++async fn policy_json_usage_is_authoritative_only_when_complete_and_representable() {
++    let cases: [(&str, &[u8], usize, Option<(u32, u32, u32)>); 7] = [
++        (
++            "complete",
++            br#"{"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            Some((12, 8, 20)),
++        ),
++        (
++            "missing",
++            br#"{"choices":[]}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            None,
++        ),
++        (
++            "zero",
++            br#"{"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0}}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            Some((0, 0, 0)),
++        ),
++        (
++            "input-only",
++            br#"{"usage":{"prompt_tokens":7}}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            None,
++        ),
++        (
++            "output-only",
++            br#"{"usage":{"completion_tokens":5}}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            None,
++        ),
++        (
++            "integer-overflow",
++            br#"{"usage":{"prompt_tokens":4294967296,"completion_tokens":1,"total_tokens":4294967297}}"#,
++            DEFAULT_MAX_BODY_BYTES,
++            None,
++        ),
++        (
++            "capture-overflow",
++            br#"{"choices":[{"message":{"content":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}"#,
++            64,
++            None,
++        ),
++    ];
++
++    for (label, body, limit, expected) in cases {
++        assert_eq!(
++            capture_authoritative_usage(ProviderKind::OpenAi, "application/json", body, limit).await,
++            Some(expected),
++            "unexpected Policy usage authority for {label} JSON usage"
++        );
++    }
++}
++
++#[cfg(feature = "policy-token-accounting")]
++#[tokio::test]
++async fn policy_sse_usage_is_authoritative_only_when_complete_and_representable() {
++    let oversized = format!("data: {}\n\n", "x".repeat(128));
++    let cases: [(&str, &[u8], usize, Option<(u32, u32, u32)>); 7] = [
++        (
++            "complete",
++            b"data: {\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":8,\"total_tokens\":20}}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            Some((12, 8, 20)),
++        ),
++        (
++            "missing",
++            b"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            None,
++        ),
++        (
++            "zero",
++            b"data: {\"usage\":{\"prompt_tokens\":0,\"completion_tokens\":0,\"total_tokens\":0}}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            Some((0, 0, 0)),
++        ),
++        (
++            "input-only",
++            b"data: {\"usage\":{\"prompt_tokens\":7}}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            None,
++        ),
++        (
++            "output-only",
++            b"data: {\"usage\":{\"completion_tokens\":5}}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            None,
++        ),
++        (
++            "integer-overflow",
++            b"data: {\"usage\":{\"prompt_tokens\":4294967296,\"completion_tokens\":1,\"total_tokens\":4294967297}}\n\n",
++            DEFAULT_MAX_SCRATCH_BYTES,
++            None,
++        ),
++        ("capture-overflow", oversized.as_bytes(), 64, None),
++    ];
++
++    for (label, body, limit, expected) in cases {
++        assert_eq!(
++            capture_authoritative_usage(ProviderKind::OpenAi, "text/event-stream", body, limit).await,
++            Some(expected),
++            "unexpected Policy usage authority for {label} SSE usage"
++        );
++    }
+ }
+ 
+ #[tokio::test]
